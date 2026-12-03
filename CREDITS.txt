@@ -1,0 +1,187 @@
+TASK FORCE ONYX - CREDITS AND LICENCES
+========================================
+
+Game code: original, written with AI assistance - see AI_DISCLOSURE.md.
+Third-party assets below are used under the stated licences.
+
+ENGINE
+------
+* three.js 0.170.0 - three.js authors - MIT
+  Source: https://github.com/mrdoob/three.js
+  Licence: vendor/three/LICENSE
+
+CHARACTERS
+----------
+* Character Soldier - Free 3D Model By Quaternius - Quaternius - CC0
+  Source: https://poly.pizza/m/PpLF4rt4ah
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Soldier - Free 3D Model By Quaternius - Quaternius - CC-BY 3.0
+  Source: https://poly.pizza/m/oAArCNHjFB
+  Licence: https://creativecommons.org/licenses/by/3.0/
+  Changes: Scaled, tinted and lit in-engine; geometry unchanged.
+* SWAT - Free 3D Model By Quaternius - Quaternius - CC0
+  Source: https://poly.pizza/m/Btfn3G5Xv4
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+
+WEAPONS
+-------
+* AKM - Free 3D Model By J-Toastie - J-Toastie - CC-BY 3.0
+  Source: https://poly.pizza/m/ZBBoDqAn0A
+  Licence: https://creativecommons.org/licenses/by/3.0/
+  Changes: Scaled, tinted and lit in-engine; geometry unchanged.
+* Assault Rifle - Free 3D Model By Quaternius - Quaternius - CC0
+  Source: https://poly.pizza/m/Bgvuu4CUMV
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Assault Rifle - Free 3D Model By Quaternius - Quaternius - CC0
+  Source: https://poly.pizza/m/K2lXTYFSLC
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Assault Rifle - Free 3D Model By Quaternius - Quaternius - CC0
+  Source: https://poly.pizza/m/fpLucho45C
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Assault Rifle West - Free 3D Model By Pichuliru - Pichuliru - CC0
+  Source: https://poly.pizza/m/ss1nz3gJnx
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Pistol - Free 3D Model By Quaternius - Quaternius - CC0
+  Source: https://poly.pizza/m/J3i9KDQ3kt
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Pistol West - Free 3D Model By Pichuliru - Pichuliru - CC0
+  Source: https://poly.pizza/m/r8RjoAwN5A
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Rifle Assault East - Free 3D Model By Pichuliru - Pichuliru - CC0
+  Source: https://poly.pizza/m/xrJfQgAuDL
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Rifle West - Free 3D Model By Pichuliru - Pichuliru - CC0
+  Source: https://poly.pizza/m/wED1MSx2SK
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Shotgun - Free 3D Model By Quaternius - Quaternius - CC0
+  Source: https://poly.pizza/m/ZmPTnh7njL
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Shotgun Pump West - Free 3D Model By Pichuliru - Pichuliru - CC0
+  Source: https://poly.pizza/m/NfQETBKOiw
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Smg - Free 3D Model By Quaternius - Quaternius - CC0
+  Source: https://poly.pizza/m/HIlxGx1pPH
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Smg West - Free 3D Model By Pichuliru - Pichuliru - CC0
+  Source: https://poly.pizza/m/7Dh5JSbZcp
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Sniper Material East - Free 3D Model By Pichuliru - Pichuliru - CC0
+  Source: https://poly.pizza/m/R1qESvHtZH
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Sniper Rifle - Free 3D Model By Quaternius - Quaternius - CC0
+  Source: https://poly.pizza/m/TKaBjAEofL
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Submachine Gun - Free 3D Model By Quaternius - Quaternius - CC0
+  Source: https://poly.pizza/m/7ehatxr7FY
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+
+PROPS AND OBJECTIVES
+--------------------
+* Barrel - Free 3D Model By Quaternius - Quaternius - CC0
+  Source: https://poly.pizza/m/ONdghDBByN
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Big Building - Free 3D Model By Quaternius - Quaternius - CC0
+  Source: https://poly.pizza/m/AVCS8jUd2l
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Bomb - Free 3D Model By Quaternius - Quaternius - CC0
+  Source: https://poly.pizza/m/qGUAks6IHQ
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Building - Free 3D Model By Quaternius - Quaternius - CC0
+  Source: https://poly.pizza/m/ZSYgIuHfYb
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Container Green - Free 3D Model By Quaternius - Quaternius - CC0
+  Source: https://poly.pizza/m/h5RUr3vlcS
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Container Red - Free 3D Model By Quaternius - Quaternius - CC0
+  Source: https://poly.pizza/m/vzzCNUB6Zn
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Container Small - Free 3D Model By Quaternius - Quaternius - CC0
+  Source: https://poly.pizza/m/B79i6fHgVU
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Crate - Free 3D Model By Quaternius - Quaternius - CC0
+  Source: https://poly.pizza/m/3VGWnZPXmG
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Crate - Free 3D Model By Quaternius - Quaternius - CC0
+  Source: https://poly.pizza/m/3OEFd1AWfa
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Exploding Barrel - Free 3D Model By Quaternius - Quaternius - CC0
+  Source: https://poly.pizza/m/1orHe0kCc1
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Goal Flag - Free 3D Model By Quaternius - Quaternius - CC0
+  Source: https://poly.pizza/m/onAi7dx56P
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Sack Trench - Free 3D Model By Quaternius - Quaternius - CC0
+  Source: https://poly.pizza/m/LW3jwpPfiN
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Sack Trench Small - Free 3D Model By Quaternius - Quaternius - CC0
+  Source: https://poly.pizza/m/iHyRewQQcN
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Shipping Container - Free 3D Model By Quaternius - Quaternius - CC0
+  Source: https://poly.pizza/m/dQXRtm5GbO
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Tank - Free 3D Model By Quaternius - Quaternius - CC0
+  Source: https://poly.pizza/m/FA5daiyZQq
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Town House - Free 3D Model By Quaternius - Quaternius - CC0
+  Source: https://poly.pizza/m/imVkxz7oZD
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+
+LIGHTING (HDRI)
+---------------
+* Abandoned Tank Farm 04 - Sergej Majboroda - CC0
+  Source: https://polyhaven.com/a/abandoned_tank_farm_04
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Courtyard Night - Greg Zaal - CC0
+  Source: https://polyhaven.com/a/courtyard_night
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Kloppenheim 02 (Pure Sky) - Greg Zaal, Jarod Guest - CC0
+  Source: https://polyhaven.com/a/kloppenheim_02_puresky
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+
+SURFACE TEXTURES
+----------------
+* Asphalt Floor - eye-candy.xyz - CC0
+  Source: https://polyhaven.com/a/asphalt_floor
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Coast Sand 03 - Rob Tuytel - CC0
+  Source: https://polyhaven.com/a/coast_sand_03
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Concrete Block Wall - Charlotte Baglioni - CC0
+  Source: https://polyhaven.com/a/concrete_block_wall
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Concrete Floor 02 - Rob Tuytel - CC0
+  Source: https://polyhaven.com/a/concrete_floor_02
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Corrugated Iron - Jenelle van Heerden, Dimitrios Savva - CC0
+  Source: https://polyhaven.com/a/corrugated_iron
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Metal Plate - Rob Tuytel - CC0
+  Source: https://polyhaven.com/a/metal_plate
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+
+AUDIO
+-----
+* Gun reload sounds - SpringySpringo - CC0
+  Source: https://opengameart.org/content/gun-reload-sounds
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+  Note: Credit isn't required, but appreciated. If you use this in any project shoot me a link in the comments!
+* Gun reload sounds - SpringySpringo - CC0
+  Source: https://opengameart.org/content/gun-reload-sounds
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+  Note: Credit isn't required, but appreciated. If you use this in any project shoot me a link in the comments!
+* Gun reload sounds - SpringySpringo - CC0
+  Source: https://opengameart.org/content/gun-reload-sounds
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+  Note: Credit isn't required, but appreciated. If you use this in any project shoot me a link in the comments!
+* Gunshots - kurt - CC0
+  Source: https://opengameart.org/content/gunshots
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Gunshots - kurt - CC0
+  Source: https://opengameart.org/content/gunshots
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* Gunshots - kurt - CC0
+  Source: https://opengameart.org/content/gunshots
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+* shot_ak.ogg - Ben Jaszczak, et al. - CC0
+  Source: https://opengameart.org/content/the-free-firearm-sound-library
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
