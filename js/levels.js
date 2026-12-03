@@ -325,10 +325,13 @@ export const ENEMY_WEAPONS = {
   sniper: ['sniper_q', 'sniper_east'],
 };
 /** Looks for hostiles per map: [characterKey, tint]. Allies wear the ONYX colours. */
+// One realistic soldier model for every hostile (the cartoon soldier_cc0 - big head, no wrist bones, one-handed
+// poses - looked out of place next to the others), two uniform colours per map. Night colours are kept mid-tone
+// so hostiles still read against dark backgrounds.
 export const ENEMY_LOOKS = {
-  harbor: [['soldier_ccby', { color: 0x5d6a4a, strength: 0.35 }], ['soldier_cc0', { color: 0x6b5f4a, strength: 0.3 }]],
-  outpost: [['soldier_ccby', { color: 0x9c8460, strength: 0.42 }], ['soldier_cc0', { color: 0x8a7550, strength: 0.35 }]],
-  blacksite: [['soldier_ccby', { color: 0x2a2d33, strength: 0.55 }], ['soldier_cc0', { color: 0x30333a, strength: 0.5 }]],
+  harbor: [['soldier_ccby', { color: 0x5d6a4a, strength: 0.35 }], ['soldier_ccby', { color: 0x6e5a44, strength: 0.4 }]],
+  outpost: [['soldier_ccby', { color: 0x9c8460, strength: 0.42 }], ['soldier_ccby', { color: 0x7d6a4c, strength: 0.4 }]],
+  blacksite: [['soldier_ccby', { color: 0x4b5260, strength: 0.5 }], ['soldier_ccby', { color: 0x5a4f48, strength: 0.45 }]],
 };
 export const ALLY_LOOK = ['swat', { color: 0x2f4a66, strength: 0.4 }];
 export const ALLY_WEAPONS = ['ar_q3', 'smg_west', 'ar_west'];

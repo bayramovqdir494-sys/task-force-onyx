@@ -138,6 +138,11 @@ export function findBones(scene, info) {
     handL: byName(ib.handL) || pick(BONE_RX.handL, true),
   };
   for (const side of ['handR', 'handL']) {
+    const h = out[side];
+    // a real wrist under forearm and upper arm: arm chain for the two-handed hold (IK)
+    if (h && h.parent && h.parent.isBone && h.parent.parent && h.parent.parent.isBone && !FINGER_RX.test(h.name.replace(/\d+$/, ''))) {
+      out[side === 'handR' ? 'armR' : 'armL'] = { upper: h.parent.parent, lower: h.parent, hand: h };
+    }
     if (out[side]) continue;
     for (const rx of HAND_FALLBACK[side]) { const b = bones.find((x) => rx.test(x.name)); if (b) { out[side] = b; break; } }
   }
@@ -178,6 +183,38 @@ function stripRootMotion(clip, hips) {
   for (let i = 0; i < vals.length; i += 3) { vals[i] = v[0]; vals[i + 2] = v[2]; }
   t.values = vals;
   return c;
+}
+
+/**
+ * Give every clip a track for every bone any clip (or the procedural spine) touches, holding the rest pose
+ * when the clip itself does not animate that bone. Without this, a bone missing from the playing clip keeps
+ * whatever the previous clip left on it, and the per-frame spine twist/pitch (applied on top of the mixer
+ * output) piles up frame after frame - the body slowly bends and corkscrews like a spring.
+ */
+function fillMissingTracks(clips, scene, extraBones = []) {
+  const bones = new Map();
+  scene.traverse((o) => { if (o.isBone) bones.set(o.name, o); });
+  const used = new Set();
+  for (const c of clips) for (const t of c.tracks) used.add(t.name);
+  for (const b of extraBones) if (b) used.add(`${b.name}.quaternion`);
+  return clips.map((c) => {
+    const have = new Set(c.tracks.map((t) => t.name));
+    const add = [];
+    for (const name of used) {
+      if (have.has(name)) continue;
+      const dot = name.lastIndexOf('.');
+      const b = bones.get(name.slice(0, dot));
+      if (!b) continue;
+      const prop = name.slice(dot + 1);
+      if (prop === 'quaternion') add.push(new THREE.QuaternionKeyframeTrack(name, [0], b.quaternion.toArray()));
+      else if (prop === 'position') add.push(new THREE.VectorKeyframeTrack(name, [0], b.position.toArray()));
+      else if (prop === 'scale') add.push(new THREE.VectorKeyframeTrack(name, [0], b.scale.toArray()));
+    }
+    if (!add.length) return c;
+    const out = c.clone();
+    out.tracks.push(...add);
+    return out;
+  });
 }
 
 function splitClip(clip, upperSet, upper) {
@@ -234,7 +271,8 @@ function prepare(key, m) {
   const upperSet = new Set();
   const upperRoot = bones.spine[0] || (bones.neck && bones.neck.parent);
   if (upperRoot) upperRoot.traverse((o) => upperSet.add(o.name));
-  const mapped = mapClips(m.animations || []);
+  const anims = fillMissingTracks(m.animations || [], scene, [...bones.spine, bones.hips, bones.neck, bones.head]);
+  const mapped = mapClips(anims);
   const full = {}, upper = {}, lower = {};
   for (const [state, clip] of Object.entries(mapped)) {
     const c = stripRootMotion(clip, bones.hips);
@@ -443,6 +481,7 @@ export function weaponModel(key, cls, opts = {}) {
   const muzzle = new THREE.Object3D(); muzzle.position.copy(g.muzzle).sub(g.grip); adjust.add(muzzle);
   const eject = new THREE.Object3D(); eject.position.copy(g.eject).sub(g.grip); adjust.add(eject);
   if (opts.tint) applyTint(inner, `w:${key}:${opts.tintKey || JSON.stringify(opts.tint)}`, { ...opts.tint, all: true });
+  shareSkeletons(inner);
   inner.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = true; o.receiveShadow = false;
@@ -460,6 +499,77 @@ function rotateBoneWorld(bone, axis, angle) {
   _q2.setFromAxisAngle(axis, angle);
   bone.quaternion.premultiply(_q1).premultiply(_q2).premultiply(_qInv);
   bone.updateMatrixWorld(true);
+}
+
+/** Rotate a bone by a world-space quaternion keeping its parent unchanged. */
+function rotateBoneWorldQ(bone, q) {
+  bone.parent.getWorldQuaternion(_q1);
+  _qInv.copy(_q1).invert();
+  bone.quaternion.premultiply(_q1).premultiply(q).premultiply(_qInv);
+  bone.updateMatrixWorld(true);
+}
+
+const _ia = new THREE.Vector3(), _ib = new THREE.Vector3(), _ic = new THREE.Vector3();
+const _id = new THREE.Vector3(), _ie = new THREE.Vector3(), _if = new THREE.Vector3(), _iq = new THREE.Quaternion();
+/**
+ * Analytic two-bone IK (shoulder-elbow-wrist): puts arm.hand on `target` (world), elbow bent toward
+ * `pole` (world direction). Swing-only rotations, so the animation's forearm/hand twist is kept.
+ */
+export function solveArmIK(arm, target, pole) {
+  const a = arm.upper.getWorldPosition(_ia), b = arm.lower.getWorldPosition(_ib), c = arm.hand.getWorldPosition(_ic);
+  const l1 = a.distanceTo(b), l2 = b.distanceTo(c);
+  if (l1 < 1e-5 || l2 < 1e-5) return;
+  const dir = _id.subVectors(target, a);
+  const dist = clamp(dir.length(), Math.abs(l1 - l2) + 1e-3, (l1 + l2) * 0.999);
+  if (dir.lengthSq() < 1e-10) return;
+  dir.normalize();
+  const cosA = clamp((l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist), -1, 1);
+  const perp = _ie.copy(pole).addScaledVector(dir, -pole.dot(dir));
+  if (perp.lengthSq() < 1e-8) perp.set(0, -1, 0).addScaledVector(dir, dir.y);
+  perp.normalize();
+  // elbow = a + dir*l1*cosA + perp*l1*sinA
+  const elbow = _if.copy(a).addScaledVector(dir, l1 * cosA).addScaledVector(perp, l1 * Math.sqrt(1 - cosA * cosA));
+  // upper arm: (b - a) -> (elbow - a)
+  _iq.setFromUnitVectors(b.sub(a).normalize(), elbow.sub(a).normalize());
+  rotateBoneWorldQ(arm.upper, _iq);
+  // forearm: (c - b) -> (reach point - b)
+  arm.lower.getWorldPosition(_ib);
+  arm.hand.getWorldPosition(_ic);
+  const reach = _ie.copy(a).addScaledVector(dir, dist);
+  _iq.setFromUnitVectors(_ic.sub(_ib).normalize(), reach.sub(_ib).normalize());
+  rotateBoneWorldQ(arm.lower, _iq);
+}
+
+/** Bone pose snapshot: a temporary mixer used for measuring must not leave its pose behind (the real mixer
+ * only rewrites values that change, so a stale pose would stick on bones with constant tracks). */
+function snapshotPose(bones) { return bones.map((b) => [b.position.clone(), b.quaternion.clone(), b.scale.clone()]); }
+function restorePose(bones, snap) {
+  for (let i = 0; i < bones.length; i++) { const s = snap[i]; bones[i].position.copy(s[0]); bones[i].quaternion.copy(s[1]); bones[i].scale.copy(s[2]); }
+}
+
+/** Classes held with both hands at the shoulder (everything but pistols). */
+const TWO_HANDED = new Set(['smg', 'ar', 'rifle', 'shotgun', 'sniper']);
+const RIFLE_FRAMES = new Map();   // character key -> {off: grip offset from the chest in root space (aim pose)}
+const _rp = new THREE.Vector3(), _rq = new THREE.Vector3(), _rt = new THREE.Vector3(), _rPole = new THREE.Vector3();
+const _rEuler = new THREE.Euler();
+
+/**
+ * glTF gives every skinned part (legs, body, head...) its own Skeleton over the same bones, so each part
+ * recomputed and re-uploaded the same bone matrices every frame (9x per soldier). Parts whose skeletons are
+ * identical share one: same pose, a fraction of the per-frame skinning work.
+ */
+export function shareSkeletons(root) {
+  const meshes = [];
+  root.traverse((o) => { if (o.isSkinnedMesh && o.skeleton) meshes.push(o); });
+  const shared = [];
+  for (const m of meshes) {
+    const sk = m.skeleton;
+    const same = shared.find((x) => x.bones.length === sk.bones.length && x.bones.every((b, i) => b === sk.bones[i]) &&
+      x.boneInverses.every((inv, i) => inv.equals(sk.boneInverses[i]) ||
+        inv.elements.every((v, k) => Math.abs(v - sk.boneInverses[i].elements[k]) < 1e-6)));
+    if (same) { if (same !== sk) m.bind(same, m.bindMatrix); } else shared.push(sk);
+  }
+  return shared.length;
 }
 
 // ------------------------------------------------------------------ Character
@@ -486,6 +596,7 @@ export class Character {
     this.model = m.scene;
     this.model.traverse((o) => { if (o.isMesh && prep.hide.has(o.name)) o.visible = false; });
     if (opts.tint) applyTint(this.model, `c:${key}:${opts.tintKey || JSON.stringify(opts.tint)}`, opts.tint);
+    shareSkeletons(this.model);
     this.bones = findBones(this.model, m.info);
     this.mixer = new THREE.AnimationMixer(this.model);
     this.lower = { action: null, state: '' };
@@ -501,6 +612,11 @@ export class Character {
     this.locoState = 'idle';
     this._acc = 0;
     this._fireT = 0;
+    // bones the code turns on top of the animation every frame (restored before each mixer update)
+    this._procBones = [...this.bones.spine];
+    for (const arm of [this.bones.armR, this.bones.armL]) if (arm) this._procBones.push(arm.upper, arm.lower);
+    this._procBase = [];
+    this._rifle = null;
     this._playLower('idle', 1, 0);
     this._playUpper('aim', 0);
     this.mixer.update(0);
@@ -578,7 +694,9 @@ export class Character {
       const nat = NATURAL_SPEED[state] || NATURAL_SPEED.run;
       ts *= clamp(speed / nat, 0.55, 1.6);
     }
-    this.bodyYawTarget = yaw;
+    // moveAngle is measured toward the character's right (-X); a positive rotation.y turns toward its left
+    // (+X), so the legs turn by -yaw to face the way they walk (they used to turn the opposite way)
+    this.bodyYawTarget = -yaw;
     if (state !== this.locoState || !this.lower.action) this._playLower(state, ts);
     else this.lower.action.timeScale = ts;
     this._playUpper(this.upperMode);
@@ -613,6 +731,8 @@ export class Character {
     if (this.dead) return 0;
     this.dead = true;
     this.cancelReload();
+    // a shouldered gun is placed by code each frame: hand it to the right hand so it falls with the body
+    if (this._rifle && this.weapon && this.bones.handR) { this.root.updateMatrixWorld(true); this.bones.handR.attach(this.weapon.socket); this._rifle = null; }
     const clip = this.prep.full.death;
     this.body.rotation.y = 0;
     if (!clip) { // no death clip: tip over
@@ -634,6 +754,25 @@ export class Character {
     const hand = this.bones.handR;
     const socket = new THREE.Group();
     socket.name = 'weapon-socket';
+    const chest = this.bones.spine[this.bones.spine.length - 1];
+    this._rifle = null;
+    if (TWO_HANDED.has(cls) && this.bones.armR && this.bones.armL && chest) {
+      // long guns: shouldered in front of the chest, aimed with the body, both hands placed on it by IK
+      // (the rig's clips are one-handed pistol poses: holding a rifle at arm's length looked broken)
+      const frame = this._solveRifleFrame(chest);
+      const grip = WEAPON_FIT[cls] ? WEAPON_FIT[cls].grip : 0.38;
+      const len = WEAPON_LENGTH[cls] || 0.9;
+      this._rifle = { chest, off: frame.off.clone(), socket, lowReady: 0,
+        // stock against the shoulder: the grip sits ~ (grip fraction x length) in front of the shoulder
+        // (these rigs have short, stylised arms: the gun sits close so both hands reach it)
+        fwd: clamp(grip * len * 0.62, 0.15, 0.24),
+        fore: new THREE.Vector3(0, -0.035, clamp((0.55 - grip) * len, 0.1, 0.2)) };
+      this.root.add(socket);
+      socket.add(w.root);
+      this.weapon = { ...w, socket };
+      this._rifleHold(0);
+      return this.weapon;
+    }
     if (!hand) { // no hand bone: hold it in front of the chest
       socket.position.set(0.18, 1.3, 0.35);
       this.body.add(socket);
@@ -651,6 +790,7 @@ export class Character {
   /** Hand-local grip transform so the barrel points along the character's forward in the aim pose (cached per model). */
   _solveSocket(hand) {
     if (SOCKETS.has(this.key)) return SOCKETS.get(this.key);
+    const snap = snapshotPose(this.bones.all);
     const tmp = new THREE.AnimationMixer(this.model);
     const clip = this.prep.full[this._resolve('aim')];
     if (clip) { tmp.clipAction(clip).play(); tmp.update(Math.min(0.2, clip.duration * 0.25)); }
@@ -669,14 +809,72 @@ export class Character {
     this.body.rotation.y = yaw;
     tmp.stopAllAction();
     tmp.uncacheRoot(this.model);
-    this.mixer.update(0);              // restore this character's own pose for the current frame
+    restorePose(this.bones.all, snap);  // back to this character's own pose
+    this.root.updateMatrixWorld(true);
     SOCKETS.set(this.key, t);
     return t;
   }
+  /** Chest + right shoulder in root space in the aim pose (cached per model). */
+  _solveRifleFrame(chest) {
+    if (RIFLE_FRAMES.has(this.key)) return RIFLE_FRAMES.get(this.key);
+    const snap = snapshotPose(this.bones.all);
+    const tmp = new THREE.AnimationMixer(this.model);
+    const clip = this.prep.full[this._resolve('aim')];
+    if (clip) { tmp.clipAction(clip).play(); tmp.update(0); }
+    const yaw = this.body.rotation.y;
+    this.body.rotation.y = 0;
+    const saved = this.root.matrixWorld.clone();
+    this.root.updateMatrixWorld(true);
+    const c = this.root.worldToLocal(chest.getWorldPosition(new THREE.Vector3()));
+    const sh = this.root.worldToLocal(this.bones.armR.upper.getWorldPosition(new THREE.Vector3()));
+    // grip: a little inside the right shoulder joint, just below it, forward (z added per weapon)
+    const grip = new THREE.Vector3(sh.x * 0.85, sh.y - 0.12, sh.z);
+    const frame = { off: grip.sub(c) };
+    this.body.rotation.y = yaw;
+    this.root.matrixWorld.copy(saved);
+    tmp.stopAllAction();
+    tmp.uncacheRoot(this.model);
+    restorePose(this.bones.all, snap);
+    this.root.updateMatrixWorld(true);
+    RIFLE_FRAMES.set(this.key, frame);
+    return frame;
+  }
+
+  /** Per frame: place the shouldered long gun along the aim and put both hands on it. */
+  _rifleHold(dt) {
+    const R = this._rifle;
+    if (!R || this.dead) return;
+    const sprint = this.upperMode === 'loco' && this.locoState === 'run' ? 1 : 0;
+    R.lowReady += (sprint - R.lowReady) * Math.min(1, dt * 8);
+    this.root.updateMatrixWorld(true);
+    const pitch = this.aimPitch + this.flinch * 0.08;
+    const ct = this.root.worldToLocal(R.chest.getWorldPosition(_rp));
+    // grip offset pivots with the aim pitch around the chest
+    _rEuler.set(-pitch, 0, 0);
+    const off = _rq.copy(R.off).setZ(R.off.z + R.fwd).applyEuler(_rEuler);
+    R.socket.position.copy(ct).add(off);
+    R.socket.position.y -= R.lowReady * 0.08;
+    R.socket.rotation.set(-pitch + R.lowReady * 0.55, R.lowReady * 0.5, R.lowReady * 0.15);
+    R.socket.updateMatrixWorld(true);
+    // hands: wrists just behind / below the grip points (the palm is ahead of the wrist joint)
+    const q = this.root.quaternion;
+    const w = this.weapon.root;
+    w.updateMatrixWorld(true);
+    _rt.set(0, -0.03, -0.06);
+    w.localToWorld(_rt);
+    _rPole.set(-0.8, -1, -0.35).applyQuaternion(q);
+    solveArmIK(this.bones.armR, _rt, _rPole);
+    _rt.copy(R.fore).add(_rp.set(0.02, -0.02, -0.06));
+    w.localToWorld(_rt);
+    _rPole.set(0.55, -1, -0.2).applyQuaternion(q);
+    solveArmIK(this.bones.armL, _rt, _rPole);
+  }
+
   detachWeapon() {
     if (!this.weapon) return;
     this.weapon.socket.removeFromParent();
     this.weapon = null;
+    this._rifle = null;
   }
   muzzlePos(out) { if (this.weapon) return this.weapon.muzzle.getWorldPosition(out); return this.chestPos(out); }
   muzzleDir(out) {
@@ -712,13 +910,20 @@ export class Character {
     }
     this._acc = 0;
     if (this._fireT > 0) this._fireT -= dt;
+    // The mixer only writes a bone when its animated value changes (three.js PropertyMixer), so the
+    // procedural spine twist/pitch from the last frame must be undone first or it piles up every frame
+    // (the body corkscrews and folds over). Restore the mixer's own pose, animate, then save it again.
+    const pb = this._procBones, base = this._procBase;
+    for (let i = 0; i < pb.length; i++) if (base[i]) pb[i].quaternion.copy(base[i]);
     this.mixer.update(dt);
+    for (let i = 0; i < pb.length; i++) (base[i] || (base[i] = new THREE.Quaternion())).copy(pb[i].quaternion);
     if (this.dead) {
       if (this._fall !== undefined && this._fall < 1) { this._fall = Math.min(1, this._fall + dt * 2.2); this.body.rotation.x = -this._fall * Math.PI / 2; }
       return;
     }
     this._procedural(dt);
     this._weaponAnim(dt);
+    this._rifleHold(dt);
   }
 
   _procedural(dt) {

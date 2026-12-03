@@ -111,7 +111,7 @@ export class Agent {
     this.role = o.role || 'rifleman';
     this.roleFixed = !!o.role;
 
-    this.character = new Character(o.charKey || 'soldier_cc0', { team: this.team, tint: o.tint || null, tintKey: o.tintKey || this.team });
+    this.character = new Character(o.charKey || 'soldier_ccby', { team: this.team, tint: o.tint || null, tintKey: o.tintKey || this.team });
     this.character.root.position.copy(this.pos);
     (engine.levelRoot || engine.scene).add(this.character.root);
     this.ws = new WeaponState(o.weapon || 'ar_q1', o.upgrades || {});

@@ -304,7 +304,9 @@ const autoQ = {
     engine.stats.capped30 = capped30;
     const lowFps = capped30 ? 26 : AUTO_QUALITY.lowFps;
     const i = QUALITY_LADDER.indexOf(engine.quality);
-    const floor = capped30 ? QUALITY_LADDER.indexOf('low') : QUALITY_LADDER.length - 1;
+    // auto never goes below 'low': the two last steps lower the screen resolution, and the game keeps
+    // full resolution (shadows, bloom, lights and particles are what auto mode trades for speed)
+    const floor = QUALITY_LADDER.indexOf('low');
     if (fps < lowFps && i < floor) {
       if (this.sinceUp < 20) this.lockedUp = true;      // went up and immediately down: stop upgrading
       applyPreset(QUALITY_LADDER[i + 1], true);

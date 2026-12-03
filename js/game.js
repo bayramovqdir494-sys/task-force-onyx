@@ -194,7 +194,7 @@ export const game = {
       const weapon = pool[Math.floor(s.rng() * pool.length)];
       const a = aiSystem.spawn({
         team, pos, yaw, difficulty: diff, weapon: WEAPONS[weapon] ? weapon : 'ar_q1', role: spec.role,
-        charKey: look[0], tint: look[1], tintKey: `${def.map}:${look[0]}`, squad: team,
+        charKey: look[0], tint: look[1], tintKey: `${def.map}:${look[0]}:${look[1] ? look[1].color : 0}`, squad: team,
       });
       if (order) a.setOrder(order);
       out.push(a);
