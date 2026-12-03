@@ -1,0 +1,1078 @@
+{
+ "version": 1,
+ "built": "2026-12-03T22:20:46",
+ "texSize": 512,
+ "models": {
+  "swat": {
+   "path": "models/character/swat.glb",
+   "role": "character",
+   "bytes": 1560900,
+   "info": {
+    "height": 1.8538,
+    "scale": 0.97095,
+    "clips": [
+     "CharacterArmature|Death",
+     "CharacterArmature|Gun_Shoot",
+     "CharacterArmature|HitRecieve",
+     "CharacterArmature|HitRecieve_2",
+     "CharacterArmature|Idle",
+     "CharacterArmature|Idle_Gun",
+     "CharacterArmature|Idle_Gun_Pointing",
+     "CharacterArmature|Idle_Gun_Shoot",
+     "CharacterArmature|Idle_Neutral",
+     "CharacterArmature|Idle_Sword",
+     "CharacterArmature|Interact",
+     "CharacterArmature|Kick_Left",
+     "CharacterArmature|Kick_Right",
+     "CharacterArmature|Punch_Left",
+     "CharacterArmature|Punch_Right",
+     "CharacterArmature|Roll",
+     "CharacterArmature|Run",
+     "CharacterArmature|Run_Back",
+     "CharacterArmature|Run_Left",
+     "CharacterArmature|Run_Right",
+     "CharacterArmature|Run_Shoot",
+     "CharacterArmature|Sword_Slash",
+     "CharacterArmature|Walk",
+     "CharacterArmature|Wave"
+    ],
+    "rootMotion": [],
+    "bones": {
+     "hips": "Hips",
+     "spine": [
+      "Body",
+      "Abdomen",
+      "Torso",
+      "Chest"
+     ],
+     "neck": "Neck",
+     "head": "Head",
+     "handR": "Wrist.R",
+     "handL": "Wrist.L",
+     "armR": "LowerArm.R"
+    },
+    "builtinProps": [],
+    "handR": {
+     "pos": [
+      -0.225,
+      1.037,
+      0.145
+     ],
+     "axes": [
+      [
+       -0.34,
+       -0.31,
+       -0.89
+      ],
+      [
+       -0.03,
+       -0.94,
+       0.34
+      ],
+      [
+       -0.94,
+       0.14,
+       0.31
+      ]
+     ]
+    }
+   }
+  },
+  "soldier_cc0": {
+   "path": "models/character/soldier_cc0.glb",
+   "role": "character",
+   "bytes": 1333700,
+   "info": {
+    "height": 2.2802,
+    "scale": 0.78941,
+    "clips": [
+     "CharacterArmature|Death",
+     "CharacterArmature|Duck",
+     "CharacterArmature|HitReact",
+     "CharacterArmature|Idle",
+     "CharacterArmature|Idle_Shoot",
+     "CharacterArmature|Jump",
+     "CharacterArmature|Jump_Idle",
+     "CharacterArmature|Jump_Land",
+     "CharacterArmature|No",
+     "CharacterArmature|Punch",
+     "CharacterArmature|Run",
+     "CharacterArmature|Run_Gun",
+     "CharacterArmature|Wave",
+     "CharacterArmature|Yes"
+    ],
+    "rootMotion": [],
+    "bones": {
+     "hips": "Hips",
+     "spine": [
+      "Body",
+      "Abdomen",
+      "Torso"
+     ],
+     "neck": "Neck",
+     "head": "Head",
+     "armR": "LowerArm.R"
+    },
+    "builtinProps": [
+     "Head",
+     "ShoulderPad.L",
+     "ShoulderPad.R",
+     "Revolver",
+     "Sniper",
+     "Revolver_Small",
+     "Pistol",
+     "SMG",
+     "GrenadeLauncher",
+     "ShortCannon",
+     "Shotgun",
+     "Sniper_2",
+     "RocketLauncher",
+     "AK",
+     "Shovel",
+     "Knife_2",
+     "Knife_1"
+    ]
+   }
+  },
+  "soldier_ccby": {
+   "path": "models/character/soldier_ccby.glb",
+   "role": "character",
+   "bytes": 1703996,
+   "info": {
+    "height": 1.8298,
+    "scale": 0.98371,
+    "clips": [
+     "CharacterArmature|Death",
+     "CharacterArmature|Gun_Shoot",
+     "CharacterArmature|HitRecieve",
+     "CharacterArmature|HitRecieve_2",
+     "CharacterArmature|Idle",
+     "CharacterArmature|Idle_Gun",
+     "CharacterArmature|Idle_Gun_Pointing",
+     "CharacterArmature|Idle_Gun_Shoot",
+     "CharacterArmature|Idle_Neutral",
+     "CharacterArmature|Idle_Sword",
+     "CharacterArmature|Interact",
+     "CharacterArmature|Kick_Left",
+     "CharacterArmature|Kick_Right",
+     "CharacterArmature|Punch_Left",
+     "CharacterArmature|Punch_Right",
+     "CharacterArmature|Roll",
+     "CharacterArmature|Run",
+     "CharacterArmature|Run_Back",
+     "CharacterArmature|Run_Left",
+     "CharacterArmature|Run_Right",
+     "CharacterArmature|Run_Shoot",
+     "CharacterArmature|Sword_Slash",
+     "CharacterArmature|Walk",
+     "CharacterArmature|Wave"
+    ],
+    "rootMotion": [],
+    "bones": {
+     "hips": "Hips",
+     "spine": [
+      "Body",
+      "Abdomen",
+      "Torso",
+      "Chest"
+     ],
+     "neck": "Neck",
+     "head": "Head",
+     "handR": "Wrist.R",
+     "handL": "Wrist.L",
+     "armR": "LowerArm.R"
+    },
+    "builtinProps": [],
+    "handR": {
+     "pos": [
+      -0.213,
+      0.999,
+      0.136
+     ],
+     "axes": [
+      [
+       -0.33,
+       -0.29,
+       -0.9
+      ],
+      [
+       -0.01,
+       -0.95,
+       0.31
+      ],
+      [
+       -0.94,
+       0.11,
+       0.32
+      ]
+     ]
+    }
+   }
+  },
+  "pistol_q": {
+   "path": "models/weapon/pistol_q.glb",
+   "role": "weapon",
+   "bytes": 53776,
+   "info": {
+    "longAxis": "X",
+    "muzzleDir": "+X",
+    "muzzle": [
+     1.452,
+     0.557,
+     -0.0
+    ],
+    "length": 1.8193,
+    "scale": 0.1209,
+    "min": [
+     -0.367,
+     -0.477,
+     -0.137
+    ],
+    "max": [
+     1.452,
+     0.722,
+     0.137
+    ]
+   }
+  },
+  "pistol_west": {
+   "path": "models/weapon/pistol_west.glb",
+   "role": "weapon",
+   "bytes": 156948,
+   "info": {
+    "longAxis": "Z",
+    "muzzleDir": "-Z",
+    "muzzle": [
+     0.0,
+     0.019,
+     -0.117
+    ],
+    "length": 0.1921,
+    "scale": 1.145,
+    "min": [
+     -0.013,
+     -0.093,
+     -0.117
+    ],
+    "max": [
+     0.013,
+     0.042,
+     0.075
+    ]
+   }
+  },
+  "smg_q1": {
+   "path": "models/weapon/smg_q1.glb",
+   "role": "weapon",
+   "bytes": 60464,
+   "info": {
+    "longAxis": "X",
+    "muzzleDir": "-X",
+    "muzzle": [
+     -1.014,
+     0.251,
+     -0.001
+    ],
+    "length": 1.1438,
+    "scale": 0.4809,
+    "min": [
+     -1.014,
+     -0.257,
+     -0.064
+    ],
+    "max": [
+     0.13,
+     0.361,
+     0.063
+    ]
+   }
+  },
+  "smg_q2": {
+   "path": "models/weapon/smg_q2.glb",
+   "role": "weapon",
+   "bytes": 70976,
+   "info": {
+    "longAxis": "X",
+    "muzzleDir": "+X",
+    "muzzle": [
+     2.249,
+     0.579,
+     -0.0
+    ],
+    "length": 4.0439,
+    "scale": 0.136,
+    "min": [
+     -1.795,
+     -0.861,
+     -0.159
+    ],
+    "max": [
+     2.249,
+     0.987,
+     0.159
+    ]
+   }
+  },
+  "smg_west": {
+   "path": "models/weapon/smg_west.glb",
+   "role": "weapon",
+   "bytes": 240904,
+   "info": {
+    "longAxis": "Z",
+    "muzzleDir": "+Z",
+    "muzzle": [
+     0.0,
+     -0.038,
+     0.339
+    ],
+    "length": 0.5608,
+    "scale": 0.9808,
+    "min": [
+     -0.023,
+     -0.182,
+     -0.222
+    ],
+    "max": [
+     0.023,
+     0.068,
+     0.339
+    ]
+   }
+  },
+  "ar_q1": {
+   "path": "models/weapon/ar_q1.glb",
+   "role": "weapon",
+   "bytes": 133980,
+   "info": {
+    "longAxis": "X",
+    "muzzleDir": "+X",
+    "muzzle": [
+     3.609,
+     0.637,
+     0.002
+    ],
+    "length": 5.1688,
+    "scale": 0.1741,
+    "min": [
+     -1.56,
+     -0.718,
+     -0.172
+    ],
+    "max": [
+     3.609,
+     1.072,
+     0.175
+    ]
+   }
+  },
+  "ar_q2": {
+   "path": "models/weapon/ar_q2.glb",
+   "role": "weapon",
+   "bytes": 74028,
+   "info": {
+    "longAxis": "X",
+    "muzzleDir": "+X",
+    "muzzle": [
+     3.817,
+     0.643,
+     -0.0
+    ],
+    "length": 5.4217,
+    "scale": 0.166,
+    "min": [
+     -1.605,
+     -0.742,
+     -0.098
+    ],
+    "max": [
+     3.817,
+     0.86,
+     0.098
+    ]
+   }
+  },
+  "ar_q3": {
+   "path": "models/weapon/ar_q3.glb",
+   "role": "weapon",
+   "bytes": 78616,
+   "info": {
+    "longAxis": "X",
+    "muzzleDir": "+X",
+    "muzzle": [
+     3.827,
+     0.651,
+     -0.0
+    ],
+    "length": 5.4937,
+    "scale": 0.1638,
+    "min": [
+     -1.667,
+     -0.737,
+     -0.098
+    ],
+    "max": [
+     3.827,
+     0.865,
+     0.098
+    ]
+   }
+  },
+  "ar_west": {
+   "path": "models/weapon/ar_west.glb",
+   "role": "weapon",
+   "bytes": 498844,
+   "info": {
+    "longAxis": "Z",
+    "muzzleDir": "-Z",
+    "muzzle": [
+     0.0,
+     0.016,
+     -0.339
+    ],
+    "length": 0.6974,
+    "scale": 1.2906,
+    "min": [
+     -0.024,
+     -0.178,
+     -0.339
+    ],
+    "max": [
+     0.029,
+     0.075,
+     0.359
+    ]
+   }
+  },
+  "ar_east": {
+   "path": "models/weapon/ar_east.glb",
+   "role": "weapon",
+   "bytes": 334228,
+   "info": {
+    "longAxis": "Z",
+    "muzzleDir": "-Z",
+    "muzzle": [
+     0.0,
+     0.006,
+     -0.341
+    ],
+    "length": 0.7235,
+    "scale": 1.244,
+    "min": [
+     -0.034,
+     -0.196,
+     -0.341
+    ],
+    "max": [
+     0.034,
+     0.073,
+     0.383
+    ]
+   }
+  },
+  "rifle_west": {
+   "path": "models/weapon/rifle_west.glb",
+   "role": "weapon",
+   "bytes": 366748,
+   "info": {
+    "longAxis": "Z",
+    "muzzleDir": "-Z",
+    "muzzle": [
+     0.0,
+     0.013,
+     -0.452
+    ],
+    "length": 0.844,
+    "scale": 1.1849,
+    "min": [
+     -0.027,
+     -0.155,
+     -0.452
+    ],
+    "max": [
+     0.027,
+     0.101,
+     0.392
+    ]
+   }
+  },
+  "akm": {
+   "path": "models/weapon/akm.glb",
+   "role": "weapon",
+   "bytes": 580756,
+   "info": {
+    "longAxis": "X",
+    "muzzleDir": "-X",
+    "muzzle": [
+     -3.413,
+     0.819,
+     -0.0
+    ],
+    "length": 6.7544,
+    "scale": 0.1303,
+    "min": [
+     -3.413,
+     -0.675,
+     -0.255
+    ],
+    "max": [
+     3.342,
+     1.203,
+     0.143
+    ]
+   }
+  },
+  "shotgun_q": {
+   "path": "models/weapon/shotgun_q.glb",
+   "role": "weapon",
+   "bytes": 55352,
+   "info": {
+    "longAxis": "X",
+    "muzzleDir": "+X",
+    "muzzle": [
+     4.308,
+     0.197,
+     -0.0
+    ],
+    "length": 5.7849,
+    "scale": 0.1729,
+    "min": [
+     -1.477,
+     -0.563,
+     -0.123
+    ],
+    "max": [
+     4.308,
+     0.379,
+     0.123
+    ]
+   }
+  },
+  "shotgun_pump": {
+   "path": "models/weapon/shotgun_pump.glb",
+   "role": "weapon",
+   "bytes": 132360,
+   "info": {
+    "longAxis": "Z",
+    "muzzleDir": "+Z",
+    "muzzle": [
+     0.0,
+     -0.048,
+     0.319
+    ],
+    "length": 0.5966,
+    "scale": 1.6761,
+    "min": [
+     -0.023,
+     -0.073,
+     -0.277
+    ],
+    "max": [
+     0.023,
+     0.053,
+     0.319
+    ]
+   }
+  },
+  "sniper_q": {
+   "path": "models/weapon/sniper_q.glb",
+   "role": "weapon",
+   "bytes": 95356,
+   "info": {
+    "longAxis": "X",
+    "muzzleDir": "+X",
+    "muzzle": [
+     5.311,
+     0.4,
+     0.001
+    ],
+    "length": 7.2447,
+    "scale": 0.1656,
+    "min": [
+     -1.933,
+     -0.384,
+     -0.141
+    ],
+    "max": [
+     5.311,
+     0.817,
+     0.304
+    ]
+   }
+  },
+  "sniper_east": {
+   "path": "models/weapon/sniper_east.glb",
+   "role": "weapon",
+   "bytes": 256860,
+   "info": {
+    "longAxis": "Z",
+    "muzzleDir": "-Z",
+    "muzzle": [
+     -0.0,
+     0.015,
+     -0.613
+    ],
+    "length": 0.9881,
+    "scale": 1.2144,
+    "min": [
+     -0.037,
+     -0.117,
+     -0.613
+    ],
+    "max": [
+     0.064,
+     0.075,
+     0.376
+    ]
+   }
+  },
+  "sandbags": {
+   "path": "models/prop/sandbags.glb",
+   "role": "prop",
+   "bytes": 131468,
+   "info": {
+    "size": [
+     3.162,
+     1.194,
+     0.775
+    ],
+    "min": [
+     -1.525,
+     -0.011,
+     -0.481
+    ],
+    "max": [
+     1.637,
+     1.183,
+     0.294
+    ],
+    "clips": []
+   }
+  },
+  "sandbags_small": {
+   "path": "models/prop/sandbags_small.glb",
+   "role": "prop",
+   "bytes": 66628,
+   "info": {
+    "size": [
+     2.315,
+     0.932,
+     0.747
+    ],
+    "min": [
+     -1.155,
+     -0.011,
+     -0.43
+    ],
+    "max": [
+     1.16,
+     0.921,
+     0.318
+    ],
+    "clips": []
+   }
+  },
+  "barrel": {
+   "path": "models/prop/barrel.glb",
+   "role": "prop",
+   "bytes": 75512,
+   "info": {
+    "size": [
+     1.043,
+     1.347,
+     1.034
+    ],
+    "min": [
+     -0.521,
+     0.006,
+     -0.519
+    ],
+    "max": [
+     0.521,
+     1.352,
+     0.515
+    ],
+    "clips": []
+   }
+  },
+  "barrel_explosive": {
+   "path": "models/prop/barrel_explosive.glb",
+   "role": "prop",
+   "bytes": 19056,
+   "info": {
+    "size": [
+     0.785,
+     1.024,
+     0.785
+    ],
+    "min": [
+     -0.392,
+     -0.0,
+     -0.392
+    ],
+    "max": [
+     0.392,
+     1.024,
+     0.392
+    ],
+    "clips": []
+   }
+  },
+  "crate1": {
+   "path": "models/prop/crate1.glb",
+   "role": "prop",
+   "bytes": 35812,
+   "info": {
+    "size": [
+     0.824,
+     0.824,
+     0.824
+    ],
+    "min": [
+     -0.412,
+     -0.01,
+     -0.412
+    ],
+    "max": [
+     0.412,
+     0.814,
+     0.412
+    ],
+    "clips": []
+   }
+  },
+  "crate2": {
+   "path": "models/prop/crate2.glb",
+   "role": "prop",
+   "bytes": 35776,
+   "info": {
+    "size": [
+     0.16,
+     0.16,
+     0.16
+    ],
+    "min": [
+     -0.08,
+     -0.002,
+     -0.08
+    ],
+    "max": [
+     0.08,
+     0.158,
+     0.08
+    ],
+    "clips": []
+   }
+  },
+  "container_a": {
+   "path": "models/prop/container_a.glb",
+   "role": "prop",
+   "bytes": 57020,
+   "info": {
+    "size": [
+     4.359,
+     2.131,
+     2.09
+    ],
+    "min": [
+     -2.18,
+     0.031,
+     -1.045
+    ],
+    "max": [
+     2.18,
+     2.161,
+     1.045
+    ],
+    "clips": []
+   }
+  },
+  "container_red": {
+   "path": "models/prop/container_red.glb",
+   "role": "prop",
+   "bytes": 58932,
+   "info": {
+    "size": [
+     5.708,
+     2.603,
+     2.559
+    ],
+    "min": [
+     -2.83,
+     -0.009,
+     -1.273
+    ],
+    "max": [
+     2.878,
+     2.594,
+     1.286
+    ],
+    "clips": []
+   }
+  },
+  "container_green": {
+   "path": "models/prop/container_green.glb",
+   "role": "prop",
+   "bytes": 71732,
+   "info": {
+    "size": [
+     5.709,
+     2.603,
+     2.561
+    ],
+    "min": [
+     -2.854,
+     0.038,
+     -1.28
+    ],
+    "max": [
+     2.854,
+     2.641,
+     1.28
+    ],
+    "clips": []
+   }
+  },
+  "container_small": {
+   "path": "models/prop/container_small.glb",
+   "role": "prop",
+   "bytes": 40124,
+   "info": {
+    "size": [
+     2.194,
+     2.131,
+     2.09
+    ],
+    "min": [
+     -1.097,
+     0.039,
+     -1.045
+    ],
+    "max": [
+     1.097,
+     2.17,
+     1.045
+    ],
+    "clips": []
+   }
+  },
+  "building_big": {
+   "path": "models/prop/building_big.glb",
+   "role": "prop",
+   "bytes": 353968,
+   "info": {
+    "size": [
+     4.705,
+     5.677,
+     4.391
+    ],
+    "min": [
+     -2.353,
+     -0.013,
+     -2.195
+    ],
+    "max": [
+     2.353,
+     5.664,
+     2.195
+    ],
+    "clips": []
+   }
+  },
+  "building_a": {
+   "path": "models/prop/building_a.glb",
+   "role": "prop",
+   "bytes": 426488,
+   "info": {
+    "size": [
+     4.644,
+     5.487,
+     3.856
+    ],
+    "min": [
+     -2.322,
+     -0.015,
+     -1.928
+    ],
+    "max": [
+     2.322,
+     5.472,
+     1.928
+    ],
+    "clips": []
+   }
+  },
+  "townhouse": {
+   "path": "models/prop/townhouse.glb",
+   "role": "prop",
+   "bytes": 1937948,
+   "info": {
+    "size": [
+     7.991,
+     4.671,
+     2.744
+    ],
+    "min": [
+     -3.996,
+     -0.011,
+     -1.372
+    ],
+    "max": [
+     3.996,
+     4.66,
+     1.372
+    ],
+    "clips": []
+   }
+  },
+  "bomb": {
+   "path": "models/objective/bomb.glb",
+   "role": "objective",
+   "bytes": 13516,
+   "info": {
+    "size": [
+     0.822,
+     0.741,
+     0.663
+    ],
+    "min": [
+     -0.507,
+     -0.332,
+     -0.332
+    ],
+    "max": [
+     0.315,
+     0.41,
+     0.332
+    ],
+    "clips": []
+   }
+  },
+  "flag": {
+   "path": "models/objective/flag.glb",
+   "role": "objective",
+   "bytes": 9924,
+   "info": {
+    "size": [
+     1.411,
+     2.332,
+     0.38
+    ],
+    "min": [
+     -0.555,
+     -0.003,
+     -0.19
+    ],
+    "max": [
+     0.856,
+     2.329,
+     0.19
+    ],
+    "clips": []
+   }
+  },
+  "tank": {
+   "path": "models/vehicle/tank.glb",
+   "role": "vehicle",
+   "bytes": 912836,
+   "info": {
+    "size": [
+     17.679,
+     4.62,
+     10.093
+    ],
+    "min": [
+     -10.306,
+     -0.013,
+     -5.116
+    ],
+    "max": [
+     7.373,
+     4.607,
+     4.976
+    ],
+    "clips": [
+     "TankArmature|Tank_Backwards",
+     "TankArmature|Tank_Forward",
+     "TankArmature|Tank_TurningLeft",
+     "TankArmature|Tank_TurningRight"
+    ]
+   }
+  }
+ },
+ "hdri": {
+  "kloppenheim_02_puresky": {
+   "path": "hdri/kloppenheim_02_puresky_1k.hdr",
+   "bytes": 1393622
+  },
+  "abandoned_tank_farm_04": {
+   "path": "hdri/abandoned_tank_farm_04_1k.hdr",
+   "bytes": 1519138
+  },
+  "courtyard_night": {
+   "path": "hdri/courtyard_night_1k.hdr",
+   "bytes": 1636188
+  }
+ },
+ "textures": {
+  "concrete_floor_02": {
+   "diff": "textures/concrete_floor_02/concrete_floor_02_diff.jpg",
+   "nor": "textures/concrete_floor_02/concrete_floor_02_nor.jpg",
+   "rough": "textures/concrete_floor_02/concrete_floor_02_rough.jpg"
+  },
+  "asphalt_floor": {
+   "diff": "textures/asphalt_floor/asphalt_floor_diff.jpg",
+   "nor": "textures/asphalt_floor/asphalt_floor_nor.jpg",
+   "rough": "textures/asphalt_floor/asphalt_floor_rough.jpg"
+  },
+  "concrete_block_wall": {
+   "diff": "textures/concrete_block_wall/concrete_block_wall_diff.jpg",
+   "nor": "textures/concrete_block_wall/concrete_block_wall_nor.jpg",
+   "rough": "textures/concrete_block_wall/concrete_block_wall_rough.jpg"
+  },
+  "coast_sand_03": {
+   "diff": "textures/coast_sand_03/coast_sand_03_diff.jpg",
+   "nor": "textures/coast_sand_03/coast_sand_03_nor.jpg",
+   "rough": "textures/coast_sand_03/coast_sand_03_rough.jpg"
+  },
+  "corrugated_iron": {
+   "diff": "textures/corrugated_iron/corrugated_iron_diff.jpg",
+   "nor": "textures/corrugated_iron/corrugated_iron_nor.jpg",
+   "rough": "textures/corrugated_iron/corrugated_iron_rough.jpg"
+  },
+  "metal_plate": {
+   "diff": "textures/metal_plate/metal_plate_diff.jpg",
+   "nor": "textures/metal_plate/metal_plate_nor.jpg",
+   "rough": "textures/metal_plate/metal_plate_rough.jpg"
+  }
+ },
+ "sfx": {
+  "shot_pistol": {
+   "path": "sfx/shot_pistol.mp3",
+   "bytes": 16500
+  },
+  "shot_magnum": {
+   "path": "sfx/shot_magnum.mp3",
+   "bytes": 20523
+  },
+  "shot_heavy": {
+   "path": "sfx/shot_heavy.mp3",
+   "bytes": 26009
+  },
+  "reload_ar": {
+   "path": "sfx/reload_ar.mp3",
+   "bytes": 20523
+  },
+  "reload_pistol": {
+   "path": "sfx/reload_pistol.mp3",
+   "bytes": 21986
+  },
+  "shotgun_cock": {
+   "path": "sfx/shotgun_cock.mp3",
+   "bytes": 6992
+  },
+  "shot_ak": {
+   "path": "sfx/shot_ak.mp3",
+   "bytes": 17597
+  }
+ }
+}

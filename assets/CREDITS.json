@@ -1,0 +1,692 @@
+[
+ {
+  "key": "threejs",
+  "title": "three.js 0.170.0",
+  "author": "three.js authors",
+  "license": "MIT",
+  "source": "https://github.com/mrdoob/three.js",
+  "attribution": "",
+  "group": "three",
+  "license_url": "vendor/three/LICENSE",
+  "files": [
+   "vendor/three/"
+  ]
+ },
+ {
+  "key": "soldier_cc0",
+  "title": "Character Soldier - Free 3D Model By Quaternius",
+  "author": "Quaternius",
+  "license": "CC0",
+  "source": "https://poly.pizza/m/PpLF4rt4ah",
+  "attribution": "",
+  "group": "character",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "models/character/soldier_cc0.glb"
+  ]
+ },
+ {
+  "key": "soldier_ccby",
+  "title": "Soldier - Free 3D Model By Quaternius",
+  "author": "Quaternius",
+  "license": "CC-BY 3.0",
+  "source": "https://poly.pizza/m/oAArCNHjFB",
+  "attribution": "",
+  "group": "character",
+  "license_url": "https://creativecommons.org/licenses/by/3.0/",
+  "files": [
+   "models/character/soldier_ccby.glb"
+  ],
+  "changes": "Scaled, tinted and lit in-engine; geometry unchanged."
+ },
+ {
+  "key": "swat",
+  "title": "SWAT - Free 3D Model By Quaternius",
+  "author": "Quaternius",
+  "license": "CC0",
+  "source": "https://poly.pizza/m/Btfn3G5Xv4",
+  "attribution": "",
+  "group": "character",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "models/character/swat.glb"
+  ]
+ },
+ {
+  "key": "akm",
+  "title": "AKM - Free 3D Model By J-Toastie",
+  "author": "J-Toastie",
+  "license": "CC-BY 3.0",
+  "source": "https://poly.pizza/m/ZBBoDqAn0A",
+  "attribution": "",
+  "group": "weapon",
+  "license_url": "https://creativecommons.org/licenses/by/3.0/",
+  "files": [
+   "models/weapon/akm.glb"
+  ],
+  "changes": "Scaled, tinted and lit in-engine; geometry unchanged."
+ },
+ {
+  "key": "ar_q1",
+  "title": "Assault Rifle - Free 3D Model By Quaternius",
+  "author": "Quaternius",
+  "license": "CC0",
+  "source": "https://poly.pizza/m/Bgvuu4CUMV",
+  "attribution": "",
+  "group": "weapon",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "models/weapon/ar_q1.glb"
+  ]
+ },
+ {
+  "key": "ar_q2",
+  "title": "Assault Rifle - Free 3D Model By Quaternius",
+  "author": "Quaternius",
+  "license": "CC0",
+  "source": "https://poly.pizza/m/K2lXTYFSLC",
+  "attribution": "",
+  "group": "weapon",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "models/weapon/ar_q2.glb"
+  ]
+ },
+ {
+  "key": "ar_q3",
+  "title": "Assault Rifle - Free 3D Model By Quaternius",
+  "author": "Quaternius",
+  "license": "CC0",
+  "source": "https://poly.pizza/m/fpLucho45C",
+  "attribution": "",
+  "group": "weapon",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "models/weapon/ar_q3.glb"
+  ]
+ },
+ {
+  "key": "ar_west",
+  "title": "Assault Rifle West - Free 3D Model By Pichuliru",
+  "author": "Pichuliru",
+  "license": "CC0",
+  "source": "https://poly.pizza/m/ss1nz3gJnx",
+  "attribution": "",
+  "group": "weapon",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "models/weapon/ar_west.glb"
+  ]
+ },
+ {
+  "key": "pistol_q",
+  "title": "Pistol - Free 3D Model By Quaternius",
+  "author": "Quaternius",
+  "license": "CC0",
+  "source": "https://poly.pizza/m/J3i9KDQ3kt",
+  "attribution": "",
+  "group": "weapon",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "models/weapon/pistol_q.glb"
+  ]
+ },
+ {
+  "key": "pistol_west",
+  "title": "Pistol West - Free 3D Model By Pichuliru",
+  "author": "Pichuliru",
+  "license": "CC0",
+  "source": "https://poly.pizza/m/r8RjoAwN5A",
+  "attribution": "",
+  "group": "weapon",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "models/weapon/pistol_west.glb"
+  ]
+ },
+ {
+  "key": "ar_east",
+  "title": "Rifle Assault East - Free 3D Model By Pichuliru",
+  "author": "Pichuliru",
+  "license": "CC0",
+  "source": "https://poly.pizza/m/xrJfQgAuDL",
+  "attribution": "",
+  "group": "weapon",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "models/weapon/ar_east.glb"
+  ]
+ },
+ {
+  "key": "rifle_west",
+  "title": "Rifle West - Free 3D Model By Pichuliru",
+  "author": "Pichuliru",
+  "license": "CC0",
+  "source": "https://poly.pizza/m/wED1MSx2SK",
+  "attribution": "",
+  "group": "weapon",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "models/weapon/rifle_west.glb"
+  ]
+ },
+ {
+  "key": "shotgun_q",
+  "title": "Shotgun - Free 3D Model By Quaternius",
+  "author": "Quaternius",
+  "license": "CC0",
+  "source": "https://poly.pizza/m/ZmPTnh7njL",
+  "attribution": "",
+  "group": "weapon",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "models/weapon/shotgun_q.glb"
+  ]
+ },
+ {
+  "key": "shotgun_pump",
+  "title": "Shotgun Pump West - Free 3D Model By Pichuliru",
+  "author": "Pichuliru",
+  "license": "CC0",
+  "source": "https://poly.pizza/m/NfQETBKOiw",
+  "attribution": "",
+  "group": "weapon",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "models/weapon/shotgun_pump.glb"
+  ]
+ },
+ {
+  "key": "smg_q1",
+  "title": "Smg - Free 3D Model By Quaternius",
+  "author": "Quaternius",
+  "license": "CC0",
+  "source": "https://poly.pizza/m/HIlxGx1pPH",
+  "attribution": "",
+  "group": "weapon",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "models/weapon/smg_q1.glb"
+  ]
+ },
+ {
+  "key": "smg_west",
+  "title": "Smg West - Free 3D Model By Pichuliru",
+  "author": "Pichuliru",
+  "license": "CC0",
+  "source": "https://poly.pizza/m/7Dh5JSbZcp",
+  "attribution": "",
+  "group": "weapon",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "models/weapon/smg_west.glb"
+  ]
+ },
+ {
+  "key": "sniper_east",
+  "title": "Sniper Material East - Free 3D Model By Pichuliru",
+  "author": "Pichuliru",
+  "license": "CC0",
+  "source": "https://poly.pizza/m/R1qESvHtZH",
+  "attribution": "",
+  "group": "weapon",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "models/weapon/sniper_east.glb"
+  ]
+ },
+ {
+  "key": "sniper_q",
+  "title": "Sniper Rifle - Free 3D Model By Quaternius",
+  "author": "Quaternius",
+  "license": "CC0",
+  "source": "https://poly.pizza/m/TKaBjAEofL",
+  "attribution": "",
+  "group": "weapon",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "models/weapon/sniper_q.glb"
+  ]
+ },
+ {
+  "key": "smg_q2",
+  "title": "Submachine Gun - Free 3D Model By Quaternius",
+  "author": "Quaternius",
+  "license": "CC0",
+  "source": "https://poly.pizza/m/7ehatxr7FY",
+  "attribution": "",
+  "group": "weapon",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "models/weapon/smg_q2.glb"
+  ]
+ },
+ {
+  "key": "barrel",
+  "title": "Barrel - Free 3D Model By Quaternius",
+  "author": "Quaternius",
+  "license": "CC0",
+  "source": "https://poly.pizza/m/ONdghDBByN",
+  "attribution": "",
+  "group": "prop",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "models/prop/barrel.glb"
+  ]
+ },
+ {
+  "key": "building_big",
+  "title": "Big Building - Free 3D Model By Quaternius",
+  "author": "Quaternius",
+  "license": "CC0",
+  "source": "https://poly.pizza/m/AVCS8jUd2l",
+  "attribution": "",
+  "group": "prop",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "models/prop/building_big.glb"
+  ]
+ },
+ {
+  "key": "bomb",
+  "title": "Bomb - Free 3D Model By Quaternius",
+  "author": "Quaternius",
+  "license": "CC0",
+  "source": "https://poly.pizza/m/qGUAks6IHQ",
+  "attribution": "",
+  "group": "prop",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "models/objective/bomb.glb"
+  ]
+ },
+ {
+  "key": "building_a",
+  "title": "Building - Free 3D Model By Quaternius",
+  "author": "Quaternius",
+  "license": "CC0",
+  "source": "https://poly.pizza/m/ZSYgIuHfYb",
+  "attribution": "",
+  "group": "prop",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "models/prop/building_a.glb"
+  ]
+ },
+ {
+  "key": "container_green",
+  "title": "Container Green - Free 3D Model By Quaternius",
+  "author": "Quaternius",
+  "license": "CC0",
+  "source": "https://poly.pizza/m/h5RUr3vlcS",
+  "attribution": "",
+  "group": "prop",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "models/prop/container_green.glb"
+  ]
+ },
+ {
+  "key": "container_red",
+  "title": "Container Red - Free 3D Model By Quaternius",
+  "author": "Quaternius",
+  "license": "CC0",
+  "source": "https://poly.pizza/m/vzzCNUB6Zn",
+  "attribution": "",
+  "group": "prop",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "models/prop/container_red.glb"
+  ]
+ },
+ {
+  "key": "container_small",
+  "title": "Container Small - Free 3D Model By Quaternius",
+  "author": "Quaternius",
+  "license": "CC0",
+  "source": "https://poly.pizza/m/B79i6fHgVU",
+  "attribution": "",
+  "group": "prop",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "models/prop/container_small.glb"
+  ]
+ },
+ {
+  "key": "crate1",
+  "title": "Crate - Free 3D Model By Quaternius",
+  "author": "Quaternius",
+  "license": "CC0",
+  "source": "https://poly.pizza/m/3VGWnZPXmG",
+  "attribution": "",
+  "group": "prop",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "models/prop/crate1.glb"
+  ]
+ },
+ {
+  "key": "crate2",
+  "title": "Crate - Free 3D Model By Quaternius",
+  "author": "Quaternius",
+  "license": "CC0",
+  "source": "https://poly.pizza/m/3OEFd1AWfa",
+  "attribution": "",
+  "group": "prop",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "models/prop/crate2.glb"
+  ]
+ },
+ {
+  "key": "barrel_explosive",
+  "title": "Exploding Barrel - Free 3D Model By Quaternius",
+  "author": "Quaternius",
+  "license": "CC0",
+  "source": "https://poly.pizza/m/1orHe0kCc1",
+  "attribution": "",
+  "group": "prop",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "models/prop/barrel_explosive.glb"
+  ]
+ },
+ {
+  "key": "flag",
+  "title": "Goal Flag - Free 3D Model By Quaternius",
+  "author": "Quaternius",
+  "license": "CC0",
+  "source": "https://poly.pizza/m/onAi7dx56P",
+  "attribution": "",
+  "group": "prop",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "models/objective/flag.glb"
+  ]
+ },
+ {
+  "key": "sandbags",
+  "title": "Sack Trench - Free 3D Model By Quaternius",
+  "author": "Quaternius",
+  "license": "CC0",
+  "source": "https://poly.pizza/m/LW3jwpPfiN",
+  "attribution": "",
+  "group": "prop",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "models/prop/sandbags.glb"
+  ]
+ },
+ {
+  "key": "sandbags_small",
+  "title": "Sack Trench Small - Free 3D Model By Quaternius",
+  "author": "Quaternius",
+  "license": "CC0",
+  "source": "https://poly.pizza/m/iHyRewQQcN",
+  "attribution": "",
+  "group": "prop",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "models/prop/sandbags_small.glb"
+  ]
+ },
+ {
+  "key": "container_a",
+  "title": "Shipping Container - Free 3D Model By Quaternius",
+  "author": "Quaternius",
+  "license": "CC0",
+  "source": "https://poly.pizza/m/dQXRtm5GbO",
+  "attribution": "",
+  "group": "prop",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "models/prop/container_a.glb"
+  ]
+ },
+ {
+  "key": "tank",
+  "title": "Tank - Free 3D Model By Quaternius",
+  "author": "Quaternius",
+  "license": "CC0",
+  "source": "https://poly.pizza/m/FA5daiyZQq",
+  "attribution": "",
+  "group": "prop",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "models/vehicle/tank.glb"
+  ]
+ },
+ {
+  "key": "townhouse",
+  "title": "Town House - Free 3D Model By Quaternius",
+  "author": "Quaternius",
+  "license": "CC0",
+  "source": "https://poly.pizza/m/imVkxz7oZD",
+  "attribution": "",
+  "group": "prop",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "models/prop/townhouse.glb"
+  ]
+ },
+ {
+  "key": "hdri_abandoned_tank_farm_04",
+  "title": "Abandoned Tank Farm 04",
+  "author": "Sergej Majboroda",
+  "license": "CC0",
+  "source": "https://polyhaven.com/a/abandoned_tank_farm_04",
+  "attribution": "",
+  "group": "hdri",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "hdri/abandoned_tank_farm_04_1k.hdr"
+  ]
+ },
+ {
+  "key": "hdri_courtyard_night",
+  "title": "Courtyard Night",
+  "author": "Greg Zaal",
+  "license": "CC0",
+  "source": "https://polyhaven.com/a/courtyard_night",
+  "attribution": "",
+  "group": "hdri",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "hdri/courtyard_night_1k.hdr"
+  ]
+ },
+ {
+  "key": "hdri_kloppenheim_02_puresky",
+  "title": "Kloppenheim 02 (Pure Sky)",
+  "author": "Greg Zaal, Jarod Guest",
+  "license": "CC0",
+  "source": "https://polyhaven.com/a/kloppenheim_02_puresky",
+  "attribution": "",
+  "group": "hdri",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "hdri/kloppenheim_02_puresky_1k.hdr"
+  ]
+ },
+ {
+  "key": "tex_asphalt_floor",
+  "title": "Asphalt Floor",
+  "author": "eye-candy.xyz",
+  "license": "CC0",
+  "source": "https://polyhaven.com/a/asphalt_floor",
+  "attribution": "",
+  "group": "tex",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "textures/asphalt_floor/asphalt_floor_diff.jpg",
+   "textures/asphalt_floor/asphalt_floor_nor.jpg",
+   "textures/asphalt_floor/asphalt_floor_rough.jpg"
+  ]
+ },
+ {
+  "key": "tex_coast_sand_03",
+  "title": "Coast Sand 03",
+  "author": "Rob Tuytel",
+  "license": "CC0",
+  "source": "https://polyhaven.com/a/coast_sand_03",
+  "attribution": "",
+  "group": "tex",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "textures/coast_sand_03/coast_sand_03_diff.jpg",
+   "textures/coast_sand_03/coast_sand_03_nor.jpg",
+   "textures/coast_sand_03/coast_sand_03_rough.jpg"
+  ]
+ },
+ {
+  "key": "tex_concrete_block_wall",
+  "title": "Concrete Block Wall",
+  "author": "Charlotte Baglioni",
+  "license": "CC0",
+  "source": "https://polyhaven.com/a/concrete_block_wall",
+  "attribution": "",
+  "group": "tex",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "textures/concrete_block_wall/concrete_block_wall_diff.jpg",
+   "textures/concrete_block_wall/concrete_block_wall_nor.jpg",
+   "textures/concrete_block_wall/concrete_block_wall_rough.jpg"
+  ]
+ },
+ {
+  "key": "tex_concrete_floor_02",
+  "title": "Concrete Floor 02",
+  "author": "Rob Tuytel",
+  "license": "CC0",
+  "source": "https://polyhaven.com/a/concrete_floor_02",
+  "attribution": "",
+  "group": "tex",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "textures/concrete_floor_02/concrete_floor_02_diff.jpg",
+   "textures/concrete_floor_02/concrete_floor_02_nor.jpg",
+   "textures/concrete_floor_02/concrete_floor_02_rough.jpg"
+  ]
+ },
+ {
+  "key": "tex_corrugated_iron",
+  "title": "Corrugated Iron",
+  "author": "Jenelle van Heerden, Dimitrios Savva",
+  "license": "CC0",
+  "source": "https://polyhaven.com/a/corrugated_iron",
+  "attribution": "",
+  "group": "tex",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "textures/corrugated_iron/corrugated_iron_diff.jpg",
+   "textures/corrugated_iron/corrugated_iron_nor.jpg",
+   "textures/corrugated_iron/corrugated_iron_rough.jpg"
+  ]
+ },
+ {
+  "key": "tex_metal_plate",
+  "title": "Metal Plate",
+  "author": "Rob Tuytel",
+  "license": "CC0",
+  "source": "https://polyhaven.com/a/metal_plate",
+  "attribution": "",
+  "group": "tex",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "textures/metal_plate/metal_plate_diff.jpg",
+   "textures/metal_plate/metal_plate_nor.jpg",
+   "textures/metal_plate/metal_plate_rough.jpg"
+  ]
+ },
+ {
+  "key": "reload_ar",
+  "title": "Gun reload sounds",
+  "author": "SpringySpringo",
+  "license": "CC0",
+  "source": "https://opengameart.org/content/gun-reload-sounds",
+  "attribution": "Credit isn't required, but appreciated. If you use this in any project shoot me a link in the comments!",
+  "group": "audio",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "sfx/reload_ar.mp3"
+  ]
+ },
+ {
+  "key": "reload_pistol",
+  "title": "Gun reload sounds",
+  "author": "SpringySpringo",
+  "license": "CC0",
+  "source": "https://opengameart.org/content/gun-reload-sounds",
+  "attribution": "Credit isn't required, but appreciated. If you use this in any project shoot me a link in the comments!",
+  "group": "audio",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "sfx/reload_pistol.mp3"
+  ]
+ },
+ {
+  "key": "shotgun_cock",
+  "title": "Gun reload sounds",
+  "author": "SpringySpringo",
+  "license": "CC0",
+  "source": "https://opengameart.org/content/gun-reload-sounds",
+  "attribution": "Credit isn't required, but appreciated. If you use this in any project shoot me a link in the comments!",
+  "group": "audio",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "sfx/shotgun_cock.mp3"
+  ]
+ },
+ {
+  "key": "shot_pistol",
+  "title": "Gunshots",
+  "author": "kurt",
+  "license": "CC0",
+  "source": "https://opengameart.org/content/gunshots",
+  "attribution": "None needed.",
+  "group": "audio",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "sfx/shot_pistol.mp3"
+  ]
+ },
+ {
+  "key": "shot_magnum",
+  "title": "Gunshots",
+  "author": "kurt",
+  "license": "CC0",
+  "source": "https://opengameart.org/content/gunshots",
+  "attribution": "None needed.",
+  "group": "audio",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "sfx/shot_magnum.mp3"
+  ]
+ },
+ {
+  "key": "shot_heavy",
+  "title": "Gunshots",
+  "author": "kurt",
+  "license": "CC0",
+  "source": "https://opengameart.org/content/gunshots",
+  "attribution": "None needed.",
+  "group": "audio",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "sfx/shot_heavy.mp3"
+  ]
+ },
+ {
+  "key": "shot_ak",
+  "title": "shot_ak.ogg",
+  "author": "Ben Jaszczak, et al.",
+  "license": "CC0",
+  "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "attribution": "",
+  "group": "audio",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "files": [
+   "sfx/shot_ak.mp3"
+  ]
+ }
+]
