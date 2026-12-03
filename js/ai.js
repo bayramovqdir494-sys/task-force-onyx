@@ -15,6 +15,7 @@ import { world, AGENT_RADIUS } from './world.js';
 import { combat } from './combat.js';
 import { Character } from './character.js';
 import { WeaponState, fireWeapon, grenades } from './weapons.js';
+import { fx } from './fx.js';
 
 /*
  * reaction [min,max] s before the first shot after spotting. spread: aim error cone (rad) once focused;
@@ -34,8 +35,25 @@ export const DIFFICULTY = {
 export const BAND = { pistol: [4, 16], smg: [4, 16], ar: [8, 28], rifle: [12, 40], shotgun: [2, 8], sniper: [22, 75] };
 export const SPEED = { walk: 1.6, jog: 3.6, run: 5.0, strafe: 2.4, peek: 2.2 };
 
+/*
+ * Enemy archetypes on top of the difficulty table (same realistic soldier mesh, kitted + tinted):
+ * heavy: armour (body hits x armor, headshots / explosives full), slow, long LMG bursts, heavy footsteps.
+ * rusher: red helmet band, bark ~1 s before a zig-zag sprint charge, low health.
+ * laser: sniper with a visible laser that sweeps, then locks for ~1.5 s before the shot; breaking line of sight resets it.
+ * grenadier: more grenades, throws more often (cooking telegraph, arc, ground ring, beeps - see weapons.js / fx.js).
+ */
+export const ARCHETYPES = {
+  heavy: { label: 'Heavy', healthMul: 1.25, armor: 0.25, speedMul: 0.6, scale: 1.1, radius: 0.4,
+    tint: { color: 0x58626e, strength: 0.55 }, diff: { cover: 0.1, flank: 0, burst: [9, 15], burstPause: [0.7, 1.2], grenade: 0, evade: 0.25 } },
+  rusher: { label: 'Rusher', healthMul: 0.7, speedMul: 1.1, diff: { cover: 0.12, flank: 0.5, evade: 0.6, reaction: [0.3, 0.5] } },
+  laser: { label: 'Sniper', healthMul: 0.9 },
+  grenadier: { label: 'Grenadier', healthMul: 1, grenades: 3, diff: { grenade: 0.8 } },
+};
+const LASER = { sweep: 1.1, lock: 1.5, cooldown: 2.2, resweep: 0.7 };
+const RUSH = { bark: 1.0, charge: 4.2, speed: 5.8, minD: 5, maxD: 32, cd: [5, 8] };
+
 const CALM = new Set(['guard', 'patrol', 'move', 'follow']);
-const COMBAT = new Set(['engage', 'cover', 'flank', 'hunt', 'evade', 'hold']);
+const COMBAT = new Set(['engage', 'cover', 'flank', 'hunt', 'evade', 'hold', 'charge']);
 const UP = new THREE.Vector3(0, 1, 0);
 
 const _eye = new THREE.Vector3();
@@ -100,10 +118,15 @@ export class Agent {
     this.index = nextAgent++;
     this.name = o.name || `${this.team}-${this.index}`;
     this.diff = DIFFICULTY[o.difficulty] || DIFFICULTY[this.team === 'onyx' ? 'ally' : 'normal'];
-    this.maxHealth = o.health ?? this.diff.health;
+    this.arch = ARCHETYPES[o.arch] ? o.arch : null;
+    const A = this.arch ? ARCHETYPES[this.arch] : null;
+    if (A && A.diff) this.diff = { ...this.diff, ...A.diff };
+    this.maxHealth = Math.round((o.health ?? this.diff.health) * (A ? A.healthMul : 1));
     this.health = this.maxHealth;
-    this.radius = 0.34;
-    this.height = 1.8;
+    this.radius = A && A.radius ? A.radius : 0.34;
+    this.height = 1.8 * (A && A.scale ? A.scale : 1);
+    this.armor = A && A.armor ? A.armor : 0;            // combat.damage: body-hit multiplier
+    this.speedMul = A && A.speedMul ? A.speedMul : 1;
     this.hasHead = true;
     this.damageMul = this.diff.dmgMul * (o.dmgMul ?? 1);
     this.pos = o.pos ? new THREE.Vector3(o.pos.x, 0, o.pos.z) : new THREE.Vector3();
@@ -111,12 +134,20 @@ export class Agent {
     this.role = o.role || 'rifleman';
     this.roleFixed = !!o.role;
 
-    this.character = new Character(o.charKey || 'soldier_ccby', { team: this.team, tint: o.tint || null, tintKey: o.tintKey || this.team });
+    const tint = A && A.tint ? A.tint : o.tint || null;
+    const tintKey = A && A.tint ? `arch:${this.arch}` : o.tintKey || this.team;
+    this.character = new Character(o.charKey || 'soldier_ccby', { team: this.team, tint, tintKey });
     this.character.root.position.copy(this.pos);
+    if (A && A.scale) this.character.root.scale.setScalar(A.scale);
     (engine.levelRoot || engine.scene).add(this.character.root);
     this.ws = new WeaponState(o.weapon || 'ar_q1', o.upgrades || {});
     this.ws.reserve = 1e6;
     this.character.attachWeapon(this.ws.def.model, this.ws.def.cls, {});
+    this.kit = this.arch ? this.character.addKit(this.arch) : {};
+    // archetype state
+    this.rushPhase = ''; this.rushT = 0; this.rushCd = randRange(1.5, 3.5); this.zigT = 0; this.zigSide = 1;
+    this.lzPhase = 'idle'; this.lzT = 0; this.lzCd = 0; this.laser = this.arch === 'laser' ? fx.laser(this) : null;
+    this._cook = null;
 
     this.yaw = o.yaw || 0;
     this.homeYaw = this.yaw;
@@ -147,8 +178,8 @@ export class Agent {
     this.burstPauseT = randRange(0.2, 0.6);
     this.shotT = 0;
     this.firedT = 9;
-    this.grenadesLeft = this.diff.grenade > 0 ? (this.diff.grenade >= 0.3 ? 2 : 1) : 0;
-    this.grenadeCd = randRange(5, 10);
+    this.grenadesLeft = A && A.grenades ? A.grenades : this.diff.grenade > 0 ? (this.diff.grenade >= 0.3 ? 2 : 1) : 0;
+    this.grenadeCd = this.arch === 'grenadier' ? randRange(3, 6) : randRange(5, 10);
 
     // movement
     this.path = [];
@@ -207,6 +238,7 @@ export class Agent {
       side = Math.sign(_v1.x * -Math.cos(this.aimYaw) + _v1.z * Math.sin(this.aimYaw));
     }
     this.character.playHit(clamp(dealt / 30, 0.4, 1.6), side);
+    if (src && src.isPlayer) this.character.flash(TUNING.juice.hitFlash);
     if (src && src.team !== this.team && src.alive) {
       if (!this.targetVisible || !this.target) {
         this._acquire(src, true);
@@ -219,7 +251,7 @@ export class Agent {
     }
   }
 
-  onKilled() {
+  onKilled(info = {}) {
     this.alive = false;
     this.state = 'dead';
     this.deadT = 0;
@@ -227,7 +259,19 @@ export class Agent {
     this.ws.cancelReload();
     world.releaseCover(this);
     this.cover = null;
+    this._cook = null;
+    this.rushPhase = '';
+    if (this.laser) { fx.releaseLaser(this.laser); this.laser = null; }
+    const src = info.source;
+    if (src && src.isPlayer && info.part === 'head') {
+      // headshot kill: the helmet comes off (a small prop), metallic tink
+      this.headPos(_v1);
+      _v2.set(this.pos.x - src.pos.x, 0, this.pos.z - src.pos.z).normalize();
+      fx.helmetPop(_v1, _v2, this.arch === 'heavy' ? 0x5b6470 : null);
+      audio.play3D('tink', _v1, { range: 60, volume: 1 });
+    }
     this.character.die();
+    if (src && src.isPlayer) { this.character.flash(TUNING.juice.hitFlash); this.character.freeze(TUNING.juice.hitstop); }
     combat.unregister(this);
   }
 
@@ -351,7 +395,7 @@ export class Agent {
         this.hasGoal = false; this.path.length = 0; this.arrived = true;
       } else if (d > 1e-4) {
         dx = (wp.x - this.pos.x) / d; dz = (wp.z - this.pos.z) / d;
-        sp = this.moveSpeed * (this.pathI >= this.path.length - 1 ? Math.min(1, 0.35 + d / 1.2) : 1);
+        sp = this.moveSpeed * this.speedMul * (this.pathI >= this.path.length - 1 ? Math.min(1, 0.35 + d / 1.2) : 1);
       }
     }
     // separation from other soldiers
@@ -397,9 +441,10 @@ export class Agent {
     } else { this._stuckT = 0; this._stuckRef.copy(this.pos); }
     // footsteps the player can hear
     this._stepAcc += this.speed * dt;
-    if (this._stepAcc > (this.speed > 3 ? 1.55 : 1.2) && this.speed > 0.6) {
+    if (this._stepAcc > (this.speed > 3 ? 1.55 : 1.2) * (this.arch === 'heavy' ? 0.75 : 1) && this.speed > 0.6) {
       this._stepAcc = 0;
-      audio.play3D('step', this.pos, { range: 24, volume: this.speed > 3 ? 0.9 : 0.6, surface: world.groundSurface });
+      if (this.arch === 'heavy') audio.play3D('heavy_step', this.pos, { range: 36, volume: 1 });     // telegraph: you hear him coming
+      else audio.play3D('step', this.pos, { range: 24, volume: this.speed > 3 ? 0.9 : 0.6, surface: world.groundSurface });
     }
   }
 
@@ -494,6 +539,7 @@ export class Agent {
     const hpR = this.health / this.maxHealth;
     const o = this.order;
     const leash = this._leash();
+    if (this.arch === 'grenadier' && this.targetVisible && Math.random() < 0.6 && this._tryGrenade(tp)) return;
     if (!this.targetVisible && this.sinceSeen > 2.5) {
       if (this.sinceSeen > 1.5 && this.sinceSeen < 7 && this._tryGrenade(this.lastKnown)) return;
       if (leash || this.role === 'sniper') { this._enter('hold'); if (leash && hdist(this.pos, leash.pos) > leash.r) this._go(leash.pos, SPEED.jog); return; }
@@ -595,7 +641,8 @@ export class Agent {
 
   /** Lob a grenade at pos if the arc is clear and no ally is near the blast. */
   _tryGrenade(pos) {
-    if (this.grenadesLeft <= 0 || this.grenadeCd > 0 || Math.random() > this.diff.grenade) return false;
+    if (this.grenadesLeft <= 0 || this.grenadeCd > 0 || this._cook || Math.random() > this.diff.grenade) return false;
+    if (this.team !== 'onyx' && aiSystem.grenadesBusy() >= aiSystem.grenadeCap) { this.grenadeCd = 2; return false; }
     const d = hdist(pos, this.pos);
     if (d < 8 || d > 26) return false;
     for (const a of combat.alliesOf(this.team)) if (hdist(a.pos, pos) < TUNING.combat.grenadeRadius + 1) return false;
@@ -607,10 +654,12 @@ export class Agent {
       _dir.copy(v).normalize();
       if (world.raycast(_v2, _dir, 2.5, _hit, true)) continue;
       const flight = d / (v.length() * Math.cos(ang));
-      grenades.throw(_v2, v, this, Math.max(1.2, flight + 0.45));
+      // cook for a moment first (pin sound, the thrower stops) - the telegraph before the throw
+      this._cook = { t: 0.65, from: _v2.clone(), vel: v.clone(), fuse: Math.max(1.2, flight + 0.45), flight };
       this.grenadesLeft--;
-      this.grenadeCd = 14;
-      this.character.recoil(0.5);
+      this.grenadeCd = this.arch === 'grenadier' ? 9 : 14;
+      this._stop();
+      audio.play3D('pin', _v2, { range: 30, volume: 1 });
       this.aimYaw = Math.atan2(pos.x - this.pos.x, pos.z - this.pos.z);
       return true;
     }
@@ -666,8 +715,23 @@ export class Agent {
     if (this.target && (!this.target.alive || this.sinceSeen > 20)) { this.target = null; this.targetVisible = false; }
     const engaged = this.target && this.target.alive && this.sinceSeen < 10;
 
+    // grenade being cooked: throw when the wind-up ends (dotted arc shows where it goes)
+    if (this._cook) {
+      this._cook.t -= dt;
+      if (this._cook.t <= 0) {
+        const c = this._cook;
+        this._cook = null;
+        grenades.throw(c.from, c.vel, this, c.fuse);
+        fx.throwArc(grenades.predict(c.from, c.vel, Math.min(2.5, c.flight), 20), 1.0);
+        this.character.recoil(0.5);
+      }
+    }
+    if (this.arch === 'rusher') this._rushTick(dt, engaged);
+
     // ---- behaviour
-    if (this.state === 'evade') {
+    if (this.rushPhase) {
+      // bark / charge drive the rusher (see _rushTick)
+    } else if (this.state === 'evade') {
       this.evadeT -= dt;
       if (this.evadeT <= 0 || this.arrived || this.pathFailed) { this.decideT = 0; if (engaged) this._enter('engage'); else this._calm(); }
     } else if (engaged && this.state === 'move' && this.order && this.order.rush &&
@@ -697,14 +761,52 @@ export class Agent {
     // ---- animation
     ch.root.position.copy(this.pos);
     ch.root.rotation.y = this.aimYaw;
-    const fx = Math.sin(this.aimYaw), fz = Math.cos(this.aimYaw);
-    const lx = this.vel.x * -fz + this.vel.z * fx;     // dot with right (-cos, 0, sin)
-    const lz = this.vel.x * fx + this.vel.z * fz;
+    const fwx = Math.sin(this.aimYaw), fz = Math.cos(this.aimYaw);
+    const lx = this.vel.x * -fz + this.vel.z * fwx;    // dot with right (-cos, 0, sin)
+    const lz = this.vel.x * fwx + this.vel.z * fz;
     ch.setLocomotion(this.speed, Math.atan2(lx, lz));
     ch.setAim(this.aimPitch);
     const fighting = engaged || this.alert > 0.5 || COMBAT.has(this.state);
     ch.setUpper(this.firedT < 0.3 ? 'shoot' : fighting ? 'aim' : 'loco');
     ch.update(dt, far);
+  }
+
+  /** Rusher: spot -> bark (1 s, band flashes, stands still) -> zig-zag sprint at the target -> back to normal. */
+  _rushTick(dt, engaged) {
+    if (this.rushCd > 0) this.rushCd -= dt;
+    const t = this.target;
+    const d = t ? hdist(t.pos, this.pos) : 99;
+    const end = () => { this.rushPhase = ''; this.rushCd = randRange(RUSH.cd[0], RUSH.cd[1]); this.decideT = 0; this._enter('engage'); };
+    if (this.kit.stripe) this.kit.stripe.emissiveIntensity = this.rushPhase === 'bark' ? 1.2 + Math.sin(this.rushT * 30) * 0.9 : 0.6;
+    if (!this.rushPhase) {
+      if (engaged && this.targetVisible && this.rushCd <= 0 && d > RUSH.minD && d < RUSH.maxD && this.state !== 'evade' && !this._cook) {
+        this.rushPhase = 'bark'; this.rushT = RUSH.bark;
+        this._stop();
+        audio.play3D('bark', this.pos, { range: 55, volume: 1 });
+        events.emit('ai:bark', { agent: this });
+      }
+      return;
+    }
+    if (!t || !t.alive) { end(); return; }
+    this.rushT -= dt;
+    if (this.rushPhase === 'bark') {
+      if (this.rushT <= 0) { this.rushPhase = 'charge'; this.rushT = RUSH.charge; this.zigT = 0; this._enter('charge'); }
+      return;
+    }
+    // charge
+    if (this.state !== 'charge') this._enter('charge');
+    this.decideT = 1;
+    if (this.rushT <= 0 || d < 3.2 || this.sinceSeen > 2.5) { end(); return; }
+    this.zigT -= dt;
+    if (this.zigT <= 0 || this.pathFailed) {
+      this.zigT = randRange(0.45, 0.7);
+      this.zigSide = -this.zigSide;
+      const ux = (t.pos.x - this.pos.x) / d, uz = (t.pos.z - this.pos.z) / d;
+      const step = Math.min(d - 1.5, 4.5), side = this.zigSide * randRange(1.6, 2.6);
+      _v1.set(this.pos.x + ux * step - uz * side, 0, this.pos.z + uz * step + ux * side);
+      const p = world.isWalkable(_v1.x, _v1.z) && world.walkableLine(this.pos.x, this.pos.z, _v1.x, _v1.z) ? _v1 : t.pos;
+      this._go(p, RUSH.speed);
+    }
   }
 
   _act(dt, ctx) {
@@ -863,18 +965,25 @@ export class Agent {
     this.aimYaw = dampAngle(this.aimYaw, wantYaw, rate, dt);
     this.aimPitch += (wantPitch - this.aimPitch) * Math.min(1, rate * dt);
     if (!canSee) {
+      if (this.arch === 'laser') this._laserIdle(dt);
       this.focus = Math.max(0, this.focus - dt * 0.25);
       if (this.ws.ammo < this.ws.stats.mag * 0.35 && this.sinceSeen > 1) this._reload();
       return;
     }
     this.focus = Math.min(1, this.focus + dt / this.diff.focusTime);
-    if (this.reactT > 0 || this.state === 'evade') return;
+    if (this.reactT > 0 || this.state === 'evade' || this._cook || this.rushPhase === 'bark') return;
+    if (this.arch === 'laser') { this._laserShoot(dt, ctx, t, wantYaw, wantPitch); return; }
     if (this.state === 'cover' && this.coverPhase !== 'peek' && !(this.cover && !this.cover.full)) return;
     if (this.ws.ammo <= 0) { this._reload(); return; }
     if (this.burstPauseT > 0) { this.burstPauseT -= dt; return; }
     const sniper = this.ws.def.cls === 'sniper';
-    if (this.burstLeft <= 0) this.burstLeft = sniper ? 1 : this.ws.def.cls === 'shotgun' ? randInt(1, 2) : randInt(this.diff.burst[0], this.diff.burst[1]);
+    if (this.burstLeft <= 0) {
+      // only a few hostiles may shoot at the player at once (attack tokens) - the rest keep aiming and moving
+      if (t.isPlayer && !aiSystem.takeToken(this)) { this.burstPauseT = randRange(0.25, 0.6); return; }
+      this.burstLeft = sniper ? 1 : this.ws.def.cls === 'shotgun' ? randInt(1, 2) : randInt(this.diff.burst[0], this.diff.burst[1]);
+    }
     if (this.shotT > 0 || !this.ws.ready()) return;
+    if (t.isPlayer) aiSystem.takeToken(this);
     // the aim must be roughly on target
     const yawErr = Math.abs(angleWrap(wantYaw - this.aimYaw)), pitchErr = Math.abs(wantPitch - this.aimPitch);
     if (yawErr > 0.22 || pitchErr > 0.25) return;
@@ -901,6 +1010,65 @@ export class Agent {
     if (this.burstLeft <= 0) this.burstPauseT = randRange(this.diff.burstPause[0], this.diff.burstPause[1]) * (sniper ? 2.2 : 1);
   }
 
+  /** Laser-sniper: sweep -> lock (laser fixed on the target, glint, warning) -> shot. Losing sight during the lock resets it. */
+  _laserShoot(dt, ctx, t, wantYaw, wantPitch) {
+    if (this.lzCd > 0) this.lzCd -= dt;
+    if (this.ws.ammo <= 0) { this._reload(); this._laserDraw(0.3, 0); return; }
+    if (this.lzPhase === 'idle') {
+      // the long lock is its own telegraph, so no attack token is needed
+      if (this.lzCd <= 0 && !this.ws.reloading) { this.lzPhase = 'sweep'; this.lzT = LASER.sweep; }
+      this._laserDraw(0.35, 0.6);
+      return;
+    }
+    if (t.isPlayer) aiSystem.takeToken(this);
+    this.lzT -= dt;
+    if (this.lzPhase === 'sweep') {
+      // the beam wanders onto the target
+      const k = Math.max(0, this.lzT / LASER.sweep);
+      this._laserDraw(0.45, 0.8, Math.sin(this.lzT * 7.3) * 0.12 * k, Math.cos(this.lzT * 5.1) * 0.05 * k);
+      if (this.lzT <= 0) {
+        this.lzPhase = 'lock'; this.lzT = LASER.lock;
+        if (t.isPlayer) { audio.play('lock_on', { volume: 0.9 }); events.emit('ai:lock', { agent: this }); }
+      }
+      return;
+    }
+    // locked: aim exactly on the target
+    this.aimYaw = wantYaw; this.aimPitch = wantPitch;
+    this._laserDraw(1, 1.3 + Math.sin(this.lzT * 18) * 0.35);
+    if (this.lzT > 0) return;
+    if (!this.ws.ready()) return;
+    if (!this._lineClear(_eye, _tp, _dir.length())) { this.lzPhase = 'sweep'; this.lzT = LASER.resweep; return; }
+    this.ws.fire();
+    this.character.muzzlePos(_mz);
+    _v2.copy(_dir).normalize();
+    fireWeapon(this, this.ws, _eye, _v2, { spread: this.diff.spread * 0.35, muzzle: _mz, isPlayer: false, tracer: true });
+    this.firedT = 0;
+    this.lzPhase = 'idle'; this.lzCd = LASER.cooldown;
+  }
+  /** Target out of sight: a locked laser breaks (player reached cover); the beam idles toward the last known spot. */
+  _laserIdle(dt) {
+    if (this.lzPhase === 'lock' || this.lzPhase === 'sweep') { this.lzPhase = 'idle'; this.lzCd = Math.max(this.lzCd, 0.6); }
+    if (this.lzCd > 0) this.lzCd -= dt;
+    this._laserDraw(this.target && this.sinceSeen < 4 ? 0.3 : 0, this.target && this.sinceSeen < 4 ? 0.5 : 0);
+  }
+  /** Beam from the muzzle along the aim (+ yaw/pitch offsets), to the first wall or the target. */
+  _laserDraw(intensity, glint, oy = 0, op = 0) {
+    const l = this.laser;
+    if (!l) return;
+    if (intensity <= 0 && glint <= 0) { fx.setLaser(l, this.pos, _v1.set(0, 0, 1), 0, 0, 0); return; }
+    this.character.muzzlePos(_mz);
+    const yaw = this.aimYaw + oy, pitch = this.aimPitch + op;
+    _v1.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+    let len = 140;
+    const wh = world.raycast(_mz, _v1, len, _hit);
+    if (wh) len = wh.dist;
+    const p = aiSystem.player;
+    if (p && p.alive && this.lzPhase === 'lock' && this.target === p) { p.chestPos(_v2); len = Math.min(len, _v2.distanceTo(_mz)); }
+    // the glint grows with distance so it still reads far away
+    const camD = engine.camera ? engine.camera.position.distanceTo(_mz) : 20;
+    fx.setLaser(l, _mz, _v1, len, intensity, glint > 0 ? glint * (0.18 + camD * 0.012) : 0);
+  }
+
   /** No friendly soldier (or the player for allies) close to the line of fire. */
   _lineClear(from, to, len) {
     const dx = (to.x - from.x) / len, dy = (to.y - from.y) / len, dz = (to.z - from.z) / len;
@@ -917,6 +1085,8 @@ export class Agent {
   }
 
   dispose() {
+    if (this.laser) { fx.releaseLaser(this.laser); this.laser = null; }
+    aiSystem.releaseToken(this);
     world.releaseCover(this);
     combat.unregister(this);
     if (this.squad) this.squad.remove(this);
@@ -934,6 +1104,11 @@ export const aiSystem = {
   sinceContact: 0,
   maxPathsPerFrame: 3,
   _pathBudget: 3,
+  attackCap: 3,          // hostiles allowed to shoot the player at once (game.js sets it per difficulty)
+  grenadeCap: 1,         // hostile grenades cooking or live at once
+  tokens: new Map(),     // agent -> last time it used its attack token
+  locks: [],             // laser snipers currently locked on the player (HUD warning arcs)
+  overwatchT: 0,         // > 0: every hostile is marked for the player (Overwatch reward)
   _listening: false,
   _ctx: { visibility: 1, hunt: false },
 
@@ -966,10 +1141,26 @@ export const aiSystem = {
   clear() {
     for (const a of this.agents) a.dispose();
     this.agents.length = 0;
+    this.tokens.clear();
+    this.locks.length = 0;
+    this.overwatchT = 0;
     this.squads.length = 0;
     this.sinceContact = 0;
     this.time = 0;
     this.active = true;
+  },
+  /** Attack token for shooting at the player: true if `a` holds or just got one. */
+  takeToken(a) {
+    if (this.tokens.has(a) || this.tokens.size < this.attackCap) { this.tokens.set(a, this.time); return true; }
+    return false;
+  },
+  releaseToken(a) { this.tokens.delete(a); },
+  /** Hostile grenades in the air / on the ground plus ones being cooked. */
+  grenadesBusy() {
+    let n = 0;
+    for (const g of grenades.active) if (g.hostile) n++;
+    for (const a of this.agents) if (a._cook && a.alive) n++;
+    return n;
   },
   alive(team) { let n = 0; for (const a of this.agents) if (a.alive && (!team || a.team === team)) n++; return n; },
   living(team) { return this.agents.filter((a) => a.alive && (!team || a.team === team)); },
@@ -998,5 +1189,15 @@ export const aiSystem = {
       if (a.alive && a.targetVisible && a.team !== 'onyx') contact = true;
     }
     this.sinceContact = contact ? 0 : this.sinceContact + dt;
+    // tokens lapse when the holder stops shooting at the player
+    const p = this.player;
+    for (const [a, t] of this.tokens) {
+      const busy = a.lzPhase === 'sweep' || a.lzPhase === 'lock' || a.burstLeft > 0;
+      if (!a.alive || a.target !== p || !a.targetVisible || (!busy && this.time - t > 0.35)) this.tokens.delete(a);
+      else if (busy) this.tokens.set(a, this.time);
+    }
+    this.locks.length = 0;
+    for (const a of this.agents) if (a.alive && a.lzPhase === 'lock' && a.target === p && a.targetVisible) this.locks.push(a);
+    if (this.overwatchT > 0) this.overwatchT -= dt;
   },
 };

@@ -85,7 +85,8 @@ async function boot() {
   const loadP = loadCore((p, l) => { progress = p; if (l) label = l; if (!$('scr-splash').classList.contains('active')) ui.loading(p, l); })
     .then((ok) => { done = true; return ok; })
     .catch((e) => { console.error('[main] load', e); done = true; return false; });
-  await ui.splash();
+  const hot = ui.shouldHotDrop() && !/[?&]menu\b/.test(location.search);    // first launch: short splash, straight into Op 01
+  await ui.splash(hot ? 1200 : 3300);
   if (!done) ui.loading(progress, label);
   const ok = await loadP;
   ui.loadingDone();
@@ -93,8 +94,8 @@ async function boot() {
     window.__bootFail('Game files are missing (assets/manifest.json). Upload the complete game folder.');
     return;
   }
-  // 4. menu
-  ui.menu();
+  // 4. menu (or the first-launch hot drop)
+  if (hot) ui.hotDrop(); else ui.menu();
   CONFIG.onReady();
 }
 

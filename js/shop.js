@@ -47,7 +47,7 @@ export const shop = {
   items(cat) {
     const d = save.data, cleared = this.cleared();
     if (cat === 'primary' || cat === 'secondary') {
-      return Object.values(WEAPONS).filter((w) => (cat === 'primary') === isPrimary(w))
+      return Object.values(WEAPONS).filter((w) => !w.enemyOnly && (cat === 'primary') === isPrimary(w))
         .sort((a, b) => a.unlock - b.unlock || a.price - b.price)
         .map((w) => ({ id: w.id, cat, name: w.name, cls: w.cls, classLabel: CLASSES[w.cls].label, icon: CLASSES[w.cls].icon, price: w.price,
           owned: d.owned.weapons.includes(w.id), equipped: d.equipped[cat] === w.id,
@@ -156,7 +156,7 @@ export const shop = {
   /** What clearing op n unlocks (for the result screen). */
   unlockedBy(n) {
     const out = [];
-    for (const w of Object.values(WEAPONS)) if (w.unlock === n) out.push({ id: w.id, name: w.name, kind: 'weapon' });
+    for (const w of Object.values(WEAPONS)) if (!w.enemyOnly && w.unlock === n) out.push({ id: w.id, name: w.name, kind: 'weapon' });
     for (const [id, o] of Object.entries(OPERATORS)) if (o.unlock === n) out.push({ id, name: o.name, kind: 'operator' });
     return out;
   },

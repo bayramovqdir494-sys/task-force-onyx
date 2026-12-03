@@ -120,6 +120,21 @@ export const SYNTH = {
     burst(c, o, t + 0.15, { type: 'lowpass', f: 400, a: 0.2, d: 2.0, v: 0.25 });
     return 2.4;
   },
+  // Phase 1 telegraphs + juice (all synthesised, no voice)
+  tink: (c, o, t) => { tone(c, o, t, { f: 3150, d: 0.32, v: 0.14 }); tone(c, o, t, { f: 4720, d: 0.2, v: 0.08 }); tone(c, o, t, { type: 'triangle', f: 6900, d: 0.08, v: 0.04 });
+    burst(c, o, t, { type: 'highpass', f: 5000, d: 0.02, v: 0.25 }); return 0.36; },
+  armor_hit: (c, o, t) => { tone(c, o, t, { type: 'triangle', f: 1240, f1: 980, d: 0.11, v: 0.16 }); tone(c, o, t, { f: 2050, d: 0.07, v: 0.08 });
+    burst(c, o, t, { type: 'bandpass', f: 2600, q: 2.5, d: 0.04, v: 0.4 }); return 0.14; },
+  nade_beep: (c, o, t) => { tone(c, o, t, { type: 'square', f: 2350, d: 0.05, v: 0.07 }); return 0.07; },
+  bark: (c, o, t) => {       // radio squelch + rising two-tone whistle: a rusher is about to charge
+    burst(c, o, t, { type: 'bandpass', f: 1800, q: 1.4, d: 0.07, v: 0.3 });
+    tone(c, o, t + 0.06, { type: 'square', f: 880, f1: 1320, a: 0.01, d: 0.18, v: 0.07 });
+    tone(c, o, t + 0.27, { type: 'square', f: 1320, f1: 1760, a: 0.01, d: 0.22, v: 0.07 });
+    return 0.55;
+  },
+  heavy_step: (c, o, t) => { burst(c, o, t, { type: 'lowpass', f: 380, d: 0.14, v: 0.55 }); tone(c, o, t, { f: 70, f1: 42, d: 0.16, v: 0.4 });
+    tone(c, o, t + 0.02, { type: 'triangle', f: 1450, d: 0.05, v: 0.04 }); return 0.2; },
+  lock_on: (c, o, t) => { tone(c, o, t, { type: 'sine', f: 1900, f1: 2600, a: 0.005, d: 0.12, v: 0.09 }); tone(c, o, t + 0.14, { type: 'sine', f: 2600, d: 0.1, v: 0.08 }); return 0.26; },
   beep: (c, o, t) => { tone(c, o, t, { type: 'square', f: 1650, d: 0.07, v: 0.09 }); return 0.1; },
   plant: (c, o, t) => { [880, 1175, 1568].forEach((f, i) => tone(c, o, t + i * 0.12, { type: 'square', f, d: 0.08, v: 0.08 })); return 0.45; },
   defuse_tick: (c, o, t) => { burst(c, o, t, { type: 'bandpass', f: 3000, q: 4, d: 0.02, v: 0.25 }); return 0.03; },
@@ -149,7 +164,7 @@ const RELOAD_SAMPLE = { pistol: 'reload_pistol', smg: 'reload_pistol', ar: 'relo
 
 // ------------------------------------------------------------------ module state
 let ctx = null;
-let master, comp, sfxBus, musicBus, ambBus;
+let master, comp, sfxBus, musicBus, ambBus, muffleLp;
 let musicNodes = null, ambNodes = null;
 const buffers = new Map();
 const lastPlayed = new Map();
@@ -180,7 +195,8 @@ function build() {
   comp.threshold.value = -12; comp.knee.value = 10; comp.ratio.value = 4; comp.attack.value = 0.003; comp.release.value = 0.18;
   sfxBus = ctx.createGain(); musicBus = ctx.createGain(); ambBus = ctx.createGain();
   sfxBus.connect(master); musicBus.connect(master); ambBus.connect(master);
-  master.connect(comp); comp.connect(ctx.destination);
+  muffleLp = ctx.createBiquadFilter(); muffleLp.type = 'lowpass'; muffleLp.frequency.value = 20000; muffleLp.Q.value = 0.5;
+  master.connect(muffleLp); muffleLp.connect(comp); comp.connect(ctx.destination);
   applyVolumes();
   return ctx;
 }
@@ -363,6 +379,13 @@ export const audio = {
     applyVolumes();
   },
   setMuted(m) { muted = !!m; applyVolumes(); },
+  /** Muffled "slow-motion" hearing (final kill). */
+  muffle(on) {
+    if (!ctx || !muffleLp) return;
+    const t = ctx.currentTime;
+    muffleLp.frequency.cancelScheduledValues(t);
+    muffleLp.frequency.setTargetAtTime(on ? 650 : 20000, t, on ? 0.06 : 0.25);
+  },
   /** Cheaper panning for low quality / many voices. */
   setHrtf(on) { hrtf = !!on; },
 

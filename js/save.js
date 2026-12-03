@@ -21,12 +21,12 @@ export function DEFAULT_SAVE() {
     equipped: { primary: 'ar_q1', secondary: 'pistol_q', operator: 'op_onyx', skins: {} }, // skins: weaponId -> skinId
     upgrades: {},                                 // weaponId -> {damage, mag, reload, stability} (0..4)
     settings: { sens: 1, sfx: 0.8, music: 0.45, quality: 'auto', autoFire: true, aimAssist: true,
-                invertY: false, showFps: false, shake: true, hints: true, lastQuick: '' },
+                invertY: false, showFps: false, shake: true, shakeAmt: 1, hints: true, lastQuick: '' },
     daily: { last: '', streak: 0 },
     missions: { day: '', list: [] },              // list: [{id, target, progress, reward, claimed}]
     stats: { kills: 0, headshots: 0, deaths: 0, shots: 0, hits: 0, wins: 0, losses: 0, objectives: 0,
              grenadeKills: 0, playSec: 0, bestStreak: 0 },
-    flags: { tutorialDone: false, rateShown: false },
+    flags: { tutorialDone: false, rateShown: false, hotDrops: 0 },
   };
 }
 
@@ -54,6 +54,7 @@ function sanitize(d) {
   s.sens = num(s.sens, 0.2, 3, 1);
   s.sfx = num(s.sfx, 0, 1, 0.8);
   s.music = num(s.music, 0, 1, 0.45);
+  s.shakeAmt = num(s.shakeAmt, 0, 1, 1);
   if (!Array.isArray(d.missions.list)) d.missions.list = [];
   return d;
 }

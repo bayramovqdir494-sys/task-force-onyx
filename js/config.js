@@ -14,6 +14,10 @@ const DEFAULTS = {
   onReady: null,          // () => void          - main menu is interactive
   onGameOver: null,       // (score) => void     - an operation ended (win or lose)
   onEvent: null,          // (name, data) => void - optional hook for the publisher's own analytics; the game sends nothing itself
+  gameplayHooks: false,   // build flag: true = call onGameplayStart/Stop (and a portal SDK's gameplayStart/Stop if present).
+                          // false (licensed / Armor build) = no hooks fire at all
+  onGameplayStart: null,  // () => void - the player's first input in an operation (and again after a pause)
+  onGameplayStop: null,   // () => void - pause, result screen, quit
   agi: { enabled: false },// Armor Games API - stubs only (js/agi.js), stays inactive until Armor provides integration details
   quality: 'auto',        // 'auto' | 'low' | 'medium' | 'high' | 'ultra'
   startMuted: false,
@@ -57,6 +61,9 @@ function buildConfig(user) {
   c.onReady = safeFn(c.onReady, 'onReady');
   c.onGameOver = safeFn(c.onGameOver, 'onGameOver');
   c.onEvent = safeFn(c.onEvent, 'onEvent');
+  c.onGameplayStart = safeFn(c.onGameplayStart, 'onGameplayStart');
+  c.onGameplayStop = safeFn(c.onGameplayStop, 'onGameplayStop');
+  c.gameplayHooks = !!c.gameplayHooks;
   return Object.assign(c, readUrlFlags());
 }
 
@@ -166,6 +173,10 @@ export const TUNING = {
   coins: { kill: 10, headshot: 5, objective: 50, star: 25, win: [40, 70, 110, 160], lose: 10 },
   xp: { kill: 20, headshot: 10, objective: 60, win: 120, perLevel: 400, growth: 1.12 },
   stars: { hpRatio: 0.6 },
+  // how many hostiles may shoot at the player at the same time / grenades (cooking or live) at once, by op difficulty
+  attackTokens: { easy: 2, normal: 3, hard: 3, elite: 4 },
+  grenadeCap: { easy: 1, normal: 1, hard: 2, elite: 2 },
+  juice: { slowmoScale: 0.25, slowmoSec: 1.2, hitstop: 0.05, hitFlash: 0.06, multiKillWindow: 1.6, overwatchKills: 5, overwatchSec: 10 },
 };
 
 export const TEAMS = { onyx: { name: 'ONYX', color: 0x5aaee4 }, viper: { name: 'VIPER', color: 0xe2483d } };

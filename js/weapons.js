@@ -77,6 +77,10 @@ export const WEAPONS = {
   sniper_east: W({ name: 'Taiga SVR', cls: 'sniper', model: 'sniper_east', tier: 2, price: 6500, unlock: 10, dmg: 84, headMul: 2.4, rpm: 110, mag: 10, reserve: 40, reload: 2.7,
     spread: { hip: 0.055, aim: 0.0009, move: 0.035, bloom: 0.004, max: 0.06, recover: 0.2 }, recoil: { up: 0.06, side: 0.012, recover: 0.4, visual: 1.2 },
     range: [130, 280], minMul: 0.85, moveMul: 0.9, adsFov: 18, scope: true, noise: 88, tracer: 1 }),
+  // hostile-only (never in the Armory): the Armored Heavy's light machine gun - long suppressing bursts
+  lmg_heavy: W({ name: 'Hammer LMG', cls: 'ar', model: 'akm', tier: 4, price: 0, unlock: 99, enemyOnly: true, auto: true, dmg: 24, rpm: 680, mag: 80, reserve: 400, reload: 3.4,
+    spread: { hip: 0.034, aim: 0.012, move: 0.02, bloom: 0.0035, max: 0.07, recover: 0.09 }, recoil: { up: 0.018, side: 0.012, recover: 0.5, visual: 0.6 },
+    range: [30, 70], minMul: 0.6, moveMul: 0.85, adsFov: 44, noise: 70, tracer: 0.75 }),
 };
 for (const [id, w] of Object.entries(WEAPONS)) w.id = id;
 
@@ -276,7 +280,9 @@ export function fireWeapon(shooter, ws, origin, dir, opts = {}) {
       const h = _hitPool[result.hits.length % _hitPool.length];
       h.actor = hitActor; h.part = part; h.damage = dealt; h.killed = before && !hitActor.alive;
       result.hits.push(h);
-      if (hitActor.kind === 'soldier') fx.bodyHit(_end, _dir); else fx.impact(_end, _tmp.copy(_dir).negate(), 'metal', false);
+      if (hitActor.kind !== 'soldier') fx.impact(_end, _tmp.copy(_dir).negate(), 'metal', false);
+      else if (hitActor.armor && part !== 'head') fx.armorHit(_end, _dir);      // plates: grey-blue chips + clank
+      else fx.bodyHit(_end, _dir);
     } else if (worldHit) {
       result.hitWorld = true;
       _tmp.set(worldHit.nx, worldHit.ny, worldHit.nz);
@@ -342,7 +348,9 @@ export const grenades = {
     mesh.visible = true;
     mesh.position.copy(from);
     (engine.levelRoot || engine.scene).add(mesh);
-    const g = { pos: from.clone(), vel: vel.clone(), fuse, owner, mesh, rest: false, spin: new THREE.Vector3(Math.random() * 12, Math.random() * 12, 0) };
+    const g = { pos: from.clone(), vel: vel.clone(), fuse, fuse0: fuse, owner, mesh, rest: false, spin: new THREE.Vector3(Math.random() * 12, Math.random() * 12, 0),
+      hostile: !!(owner && owner.team && owner.team !== 'onyx'), beepT: 0.25 };
+    if (g.hostile) g.marker = fx.grenadeMarker(TUNING.combat.grenadeRadius);   // ground danger circle + timer
     this.active.push(g);
     audio.play3D('pin', from, { range: 15 });
     return g;
@@ -375,8 +383,15 @@ export const grenades = {
     for (let i = this.active.length - 1; i >= 0; i--) {
       const g = this.active[i];
       g.fuse -= dt;
+      if (g.hostile) {
+        // telegraph: beeps speed up as the fuse runs down; the ground ring fills toward detonation
+        g.beepT -= dt;
+        if (g.beepT <= 0 && g.fuse > 0.05) { g.beepT = Math.max(0.09, g.fuse * 0.22); audio.play3D('nade_beep', g.pos, { range: 28, volume: 0.8 }); }
+        if (g.marker) fx.updateGrenadeMarker(g.marker, g.pos, 1 - Math.max(0, g.fuse) / g.fuse0);
+      }
       if (g.fuse <= 0) {
         this.active.splice(i, 1);
+        if (g.marker) { fx.releaseGrenadeMarker(g.marker); g.marker = null; }
         g.mesh.visible = false;
         g.mesh.removeFromParent();
         this._pool.push(g.mesh);
@@ -413,7 +428,7 @@ export const grenades = {
   near(pos, r) { return this.active.filter((g) => g.pos.distanceTo(pos) < r); },
 
   clear() {
-    for (const g of this.active) { g.mesh.visible = false; g.mesh.removeFromParent(); this._pool.push(g.mesh); }
+    for (const g of this.active) { if (g.marker) fx.releaseGrenadeMarker(g.marker); g.mesh.visible = false; g.mesh.removeFromParent(); this._pool.push(g.mesh); }
     this.active.length = 0;
   },
 };

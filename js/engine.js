@@ -43,7 +43,7 @@ export const engine = {
   env: { ...DEFAULT_ENV }, envMap: null, pmrem: null, _envRT: null,
   stats: { fps: 60, ms: 16.7, calls: 0, tris: 0, quality: QUALITY_START, capped30: false },
   width: 1, height: 1, contextLost: false,
-  onDemand: false, paused: false, shakeEnabled: true,
+  onDemand: false, paused: false, shakeEnabled: true, shakeScale: 1,
   _needsRender: true, _focus: new THREE.Vector3(), _trauma: 0, _time: 0, _raf: 0, _last: 0, _update: null,
   _antialias: true, _skyScene: null,
 
@@ -51,7 +51,7 @@ export const engine = {
   requestRender() { this._needsRender = true; },
   setShadowFocus(p) { this._focus.copy(p); },
   /** Add camera shake (0..1, accumulates, decays). */
-  shake(amount) { if (this.shakeEnabled) this._trauma = Math.min(1, this._trauma + amount); },
+  shake(amount) { if (this.shakeEnabled && this.shakeScale > 0) this._trauma = Math.min(1, this._trauma + amount * this.shakeScale); },
 
   /** World position -> CSS pixels. Returns false when behind the camera. */
   worldToScreen(pos, out) {

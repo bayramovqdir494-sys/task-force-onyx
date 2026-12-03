@@ -140,6 +140,9 @@ export const combat = {
     const teamHit = src && src !== target && src.team === target.team && target.team !== 'neutral';
     if (teamHit && !TUNING.combat.friendlyFire) return 0;
     if (target.damageScale) amount *= target.damageScale;
+    // armoured hostiles: plates soak body / limb hits; headshots and explosives go through
+    const armored = !!(target.armor && !info.explosive && info.part !== 'head');
+    if (armored) amount *= target.armor;
     const dealt = Math.min(target.health, amount);
     target.health -= dealt;
     const t = now();
@@ -150,7 +153,7 @@ export const combat = {
     }
     const killed = target.health <= 0.001;
     if (src && src.isPlayer && src !== target && target.kind === 'soldier') {
-      events.emit('hit:confirmed', { headshot: info.part === 'head', kill: killed, target });
+      events.emit('hit:confirmed', { headshot: info.part === 'head', kill: killed, target, armor: armored });
     }
     if (killed) {
       target.health = 0;

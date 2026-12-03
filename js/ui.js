@@ -8,7 +8,7 @@
 
 import * as THREE from 'three';
 import { CONFIG, VERSION, QUALITY, QUALITY_CHOICES, IS_TOUCH, TEAMS } from './config.js';
-import { events, $, $$, el, tpl, setIcon, formatTime, formatNumber, msUntilMidnight, clamp } from './util.js';
+import { events, $, $$, el, tpl, setIcon, formatTime, formatNumber, msUntilMidnight, clamp, angleWrap } from './util.js';
 import { engine, setQuality, setEnvironment } from './engine.js';
 import { assets } from './assets.js';
 import { input } from './input.js';
@@ -16,7 +16,7 @@ import { audio } from './audio.js';
 import { save } from './save.js';
 import { world } from './world.js';
 import { combat } from './combat.js';
-import { WEAPONS, CLASSES } from './weapons.js';
+import { WEAPONS, CLASSES, grenades } from './weapons.js';
 import { Character } from './character.js';
 import { aiSystem } from './ai.js';
 import { MAPS, CAMPAIGN, VARIANT_LABEL, DIFFICULTIES, QUICK_UNLOCK, campaignCleared, opUnlocked, quickPlayDef, starGoals } from './levels.js';
@@ -140,7 +140,7 @@ function toast(text, ms = 2400) {
 }
 
 // ================================================================== splash + loading
-function splash() {
+function splash(ms = 3300) {
   return new Promise((resolve) => {
     const scr = $('scr-splash');
     let done = false;
@@ -151,7 +151,7 @@ function splash() {
       setTimeout(() => { scr.classList.remove('active', 'out'); resolve(); }, 560);
     };
     const run = () => {
-      setTimeout(finish, 3300);
+      setTimeout(finish, ms);
       scr.addEventListener('pointerdown', finish, { once: true });
       window.addEventListener('keydown', finish, { once: true });
     };
@@ -344,9 +344,11 @@ function renderQuick() {
 
 // ================================================================== briefing -> operation
 let pendingStart = null;
-async function startOperation(defOrId) {
+/** opts.auto: no Start button - the op begins as soon as it is loaded (first-launch hot drop, auto-continue). */
+async function startOperation(defOrId, opts = {}) {
   const def = resolveDef(defOrId);
   if (!def) { toast('Operation not found'); return; }
+  stopChain();
   closeModal(-1);
   audio.music(false);
   input.exitLock();
@@ -390,17 +392,61 @@ async function startOperation(defOrId) {
   fill.style.width = '100%';
   status.textContent = 'Ready';
   status.classList.remove('typing');
+  if (opts.auto) { beginOperation(opts.countdown); return; }
   go.hidden = false;
   go.focus({ preventScroll: true });
 }
-function beginOperation() {
+function beginOperation(countdown) {
   if (game.state !== 'ready') return;
   pendingStart = null;
   resetHud();
   setScreens(['scr-hud']);
   input.showTouch(true);
-  if (input.device === 'mouse') input.requestLock();
-  game.begin();
+  if (input.device === 'mouse') input.requestLock();     // without a click (hot drop) the first click on the canvas takes the lock
+  game.begin(typeof countdown === 'number' ? countdown : undefined);
+}
+
+// ---- first launch: straight into the first operation (no menus); returning players get the menu
+function shouldHotDrop() {
+  return campaignCleared(save.data.levels) === 0 && (save.data.flags.hotDrops || 0) < 3;
+}
+function hotDrop() {
+  save.data.flags.hotDrops = (save.data.flags.hotDrops || 0) + 1;
+  save.commit();
+  history.length = 0;
+  startOperation(CAMPAIGN[0].id, { auto: true, countdown: 2 });
+}
+
+// ---- session chaining: after a won campaign op, a 5 s countdown into the next one (cancel any time)
+const CHAIN_SEC = 5;
+let chainTimer = 0;
+function stopChain() {
+  if (chainTimer) { clearInterval(chainTimer); chainTimer = 0; }
+  const a = $('chain-auto');
+  if (a) a.hidden = true;
+}
+function startChain(nextId) {
+  stopChain();
+  const op = resolveDef(nextId);
+  if (!op) return;
+  const t0 = performance.now();
+  const auto = $('chain-auto'), txt = $('chain-text');
+  auto.hidden = false;
+  const tick = () => {
+    if (document.hidden) return;
+    const left = Math.max(0, CHAIN_SEC - (performance.now() - t0) / 1000);
+    txt.textContent = `Op ${pad2(op.n)} · ${op.name} in ${Math.ceil(left)}`;
+    if (left <= 0) { stopChain(); if (game.session && game.state === 'ended') startOperation(nextId, { auto: true }); }
+  };
+  tick();
+  chainTimer = setInterval(tick, 100);
+}
+/** Next piece of gear the campaign unlocks after `cleared` ops: {name, n} or null. */
+function nextUnlock(cleared) {
+  let best = null;
+  for (const w of Object.values(WEAPONS)) if (!w.enemyOnly && w.unlock > cleared && (!best || w.unlock < best.n)) best = { name: w.name, n: w.unlock };
+  for (const o of Object.values(OPERATORS)) if (o.unlock > cleared && (!best || o.unlock < best.n)) best = { name: o.name, n: o.unlock };
+  return best;
 }
 
 // ================================================================== HUD
@@ -474,7 +520,11 @@ function hudFrame(dt) {
     }
   }
   // alert / hints
-  if (m.alert) {
+  const needClick = h.state === 'playing' && input.device === 'mouse' && !input.pointerLocked && !input.allowUnlockedLook;
+  if (needClick && !m.alert) {
+    setHidden('hud-hint', false); setClass('hud-hint', 'alert', false);
+    setText('hud-hint', 'Click to take control');
+  } else if (m.alert) {
     setHidden('hud-hint', false); setClass('hud-hint', 'alert', true);
     setText('hud-hint', m.alert.progress != null ? `${m.alert.text} ${Math.round(m.alert.progress * 100)}%` : m.alert.text);
   } else if (H.hints.length && h.state === 'playing') {
@@ -516,6 +566,7 @@ function hudFrame(dt) {
     setText('interact-key', input.device === 'gamepad' ? 'A' : 'E');
   }
   waypoints(m.markers || []);
+  threats();
   H.mmT -= dt;
   if (H.mmT <= 0) { H.mmT = 1 / 12; radar(); }
   if (save.data.settings.showFps) {
@@ -564,6 +615,80 @@ function waypoints(markers) {
   });
 }
 
+// ---- enemy telegraphs on screen: sniper lock arcs, grenades / cooking throwers / barking rushers, overwatch marks
+const _tv = new THREE.Vector3(), _ts = { x: 0, y: 0, z: 0 };
+function threats() {
+  const s = game.session, pl = s && s.player;
+  if (!pl) return;
+  // yellow arcs toward laser snipers that have locked on (before the shot lands)
+  const arcs = DOM['threat-dirs'].children;
+  for (let i = 0; i < arcs.length; i++) {
+    const a = aiSystem.locks[i];
+    if (!a || !pl.alive) { if (!arcs[i].hidden) arcs[i].hidden = true; continue; }
+    arcs[i].hidden = false;
+    const ang = angleWrap(pl.yaw - Math.atan2(a.pos.x - pl.pos.x, a.pos.z - pl.pos.z));
+    arcs[i].style.transform = `rotate(${(ang * 180 / Math.PI).toFixed(1)}deg)`;
+  }
+  // icons
+  const items = H.tItems || (H.tItems = []);
+  items.length = 0;
+  for (const g of grenades.active) {
+    if (g.hostile && Math.hypot(g.pos.x - pl.pos.x, g.pos.z - pl.pos.z) < 18) items.push(['nade', g.pos, 0.2, 'i-grenade']);
+  }
+  for (const a of aiSystem.agents) {
+    if (!a.alive || a.team === 'onyx') continue;
+    if (a._cook && Math.hypot(a.pos.x - pl.pos.x, a.pos.z - pl.pos.z) < 32) items.push(['cook', a.pos, 2.2, 'i-grenade']);
+    else if (a.rushPhase === 'bark') items.push(['bark', a.pos, 2.2, 'i-run']);
+  }
+  const root = DOM['threat-icons'], pool = H.tPool || (H.tPool = []);
+  while (pool.length < Math.min(6, items.length)) {
+    const e = el('div', 'ti');
+    e.innerHTML = '<svg class="ico fill"><use href="#i-grenade"/></svg>';
+    const d = el('span');
+    e.append(d);
+    root.append(e);
+    pool.push({ el: e, d, icon: 'i-grenade', cls: '' });
+  }
+  const W = engine.width, Hh = engine.height, mx = 30, my = 40;
+  pool.forEach((p, i) => {
+    const it = items[i];
+    if (!it) { if (!p.el.hidden) p.el.hidden = true; return; }
+    p.el.hidden = false;
+    const [cls, pos, up, icon] = it;
+    _tv.set(pos.x, (pos.y || 0) + up, pos.z);
+    engine.worldToScreen(_tv, _ts);
+    let x = _ts.x, y = _ts.y;
+    const behind = _ts.z > 1;
+    if (behind || x < mx || x > W - mx || y < my || y > Hh - my) {
+      let dx = x - W / 2, dy = y - Hh / 2;
+      if (behind) { dx = -dx; dy = -dy; if (Math.abs(dy) < 1 && Math.abs(dx) < 1) dy = 1; }
+      const k = Math.min((W / 2 - mx) / Math.max(1e-3, Math.abs(dx)), (Hh / 2 - my) / Math.max(1e-3, Math.abs(dy)));
+      x = W / 2 + dx * k; y = Hh / 2 + dy * k;
+    }
+    p.el.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px) translate(-50%,-100%)`;
+    if (p.cls !== cls) { p.cls = cls; p.el.className = `ti ${cls}`; }
+    if (p.icon !== icon) { p.icon = icon; setIcon(p.el.querySelector('svg'), icon); }
+    const d = cls === 'nade' ? `${Math.round(Math.hypot(pos.x - pl.pos.x, pos.z - pl.pos.z))} m` : '';
+    if (p.d.textContent !== d) p.d.textContent = d;
+  });
+  // overwatch: every hostile on screen gets a mark above the head
+  const marks = H.owPool || (H.owPool = []);
+  let n = 0;
+  if (aiSystem.overwatchT > 0) {
+    for (const a of aiSystem.agents) {
+      if (!a.alive || a.team === 'onyx' || n >= 10) continue;
+      _tv.set(a.pos.x, a.height + 0.45, a.pos.z);
+      engine.worldToScreen(_tv, _ts);
+      if (_ts.z > 1 || _ts.x < 0 || _ts.x > W || _ts.y < 0 || _ts.y > Hh) continue;
+      if (!marks[n]) { const e = el('i', 'ow-mark'); root.append(e); marks[n] = e; }
+      marks[n].hidden = false;
+      marks[n].style.transform = `translate(${Math.round(_ts.x)}px,${Math.round(_ts.y)}px) rotate(45deg)`;
+      n++;
+    }
+  }
+  for (let i = n; i < marks.length; i++) if (!marks[i].hidden) marks[i].hidden = true;
+}
+
 // ---- radar: player-up, 40 m radius; walls, objectives, allies, hostiles that shoot or have spotted you
 const RADAR_M = 40;
 function radar() {
@@ -600,7 +725,7 @@ function radar() {
   for (const a of aiSystem.agents) {
     if (!a.alive) continue;
     if (a.team === 'onyx') dot(a.pos.x, a.pos.z, '#5aaee4', 3.2);
-    else if (a.firedT < 2 || (a.targetVisible && a.target === pl)) dot(a.pos.x, a.pos.z, '#e2483d', 3.4);
+    else if (a.firedT < 2 || (a.targetVisible && a.target === pl) || aiSystem.overwatchT > 0) dot(a.pos.x, a.pos.z, '#e2483d', 3.4);
   }
   ctx.restore();
   // the player: an arrow pointing up
@@ -625,7 +750,7 @@ function onHit(e) {
   const hm = $('hitmarker');
   hm.className = 'hitmarker';
   void hm.offsetWidth;
-  hm.className = `hitmarker show${e.headshot ? ' head' : ''}${e.kill ? ' kill' : ''}`;
+  hm.className = `hitmarker show${e.headshot ? ' head' : ''}${e.kill ? ' kill' : ''}${e.armor && !e.kill ? ' armor' : ''}`;
   audio.ui(e.kill ? 'kill' : e.headshot ? 'headshot' : 'hit');
 }
 function onKilled(e) {
@@ -654,9 +779,20 @@ function onReward(e) {
   const root = $('reward-pop');
   const r = el('div', `rp${e.kind === 'head' ? ' head' : ''}`, e.text + ' ');
   if (e.coins) r.append(el('b', null, `+${e.coins}`));
+  if (e.xp) r.append(el('span', 'xp', `+${e.xp} XP`));
   root.append(r);
   while (root.children.length > 4) root.firstElementChild.remove();
   setTimeout(() => r.remove(), 1350);
+}
+
+function onCallout(e) {
+  const c = $('callout');
+  c.replaceChildren(document.createTextNode(e.text));
+  if (e.sub) c.append(el('small', null, e.sub));
+  c.className = 'callout';
+  void c.offsetWidth;
+  c.className = `callout show ${e.kind || ''}`;
+  audio.ui(e.kind === 'sweep' ? 'star' : 'confirm');
 }
 
 // ================================================================== pause + result
@@ -713,6 +849,19 @@ function showResult(sum) {
   $('res-bonus').textContent = bonus.join(' · ');
   $('res-next').hidden = !sum.next;
   $('res-retry').hidden = false;
+  $('res-retry').classList.toggle('btn-gold', !sum.won);      // a failed op offers a retry, never the next op
+  // campaign progress + next unlock + auto-continue
+  const chain = $('res-chain');
+  stopChain();
+  if (def.kind === 'campaign') {
+    const cleared = campaignCleared(save.data.levels);
+    chain.hidden = false;
+    $('chain-count').textContent = `${cleared} / ${CAMPAIGN.length}`;
+    $('chain-fill').style.width = `${Math.round((cleared / CAMPAIGN.length) * 100)}%`;
+    const nu = nextUnlock(cleared);
+    $('chain-unlock').textContent = nu ? `Next unlock: ${nu.name} · clear Operation ${pad2(nu.n)} (${Math.max(0, nu.n - cleared)} to go)` : 'Every weapon and operator unlocked';
+    if (sum.won && sum.next) startChain(sum.next);
+  } else chain.hidden = true;
   setScreens(['scr-hud', 'scr-result']);
   if (sum.rankUp) setTimeout(() => toast(`Promoted to ${sum.rank.name}`), 1400);
   for (const u of sum.unlocks || []) setTimeout(() => toast(`New in the Armory: ${u.name}`), 2000);
@@ -907,6 +1056,7 @@ function renderSettings() {
   setR('set-sens', s.sens, (v) => Number(v).toFixed(2));
   setR('set-sfx', s.sfx, (v) => Math.round(v * 100));
   setR('set-music', s.music, (v) => Math.round(v * 100));
+  setR('set-shakeamt', s.shakeAmt ?? 1, (v) => Math.round(v * 100));
   $('set-invert').checked = !!s.invertY;
   $('set-autofire').checked = !!s.autoFire;
   $('set-aimassist').checked = s.aimAssist !== false;
@@ -938,6 +1088,7 @@ export function applySettings() {
   input.setInvertY(!!s.invertY);
   audio.setVolumes({ sfx: s.sfx, music: s.music });
   engine.shakeEnabled = s.shake !== false;
+  engine.shakeScale = clamp(s.shakeAmt ?? 1, 0, 1);
   DOM.fps && (DOM.fps.hidden = !s.showFps);
   const pl = game.session && game.session.player;
   if (pl) { pl.aimAssistOn = s.aimAssist !== false; pl.autoFire = !!s.autoFire && input.isTouch; }
@@ -950,6 +1101,7 @@ function bindSettings() {
   bindRange('set-sens', 'sens', (v) => Number(v).toFixed(2));
   bindRange('set-sfx', 'sfx', (v) => Math.round(v * 100));
   bindRange('set-music', 'music', (v) => Math.round(v * 100));
+  bindRange('set-shakeamt', 'shakeAmt', (v) => Math.round(v * 100));
   $('set-sfx').addEventListener('change', () => audio.ui('click'));
   const bindToggle = (id, key) => $(id).addEventListener('change', (e) => { save.setting(key, e.target.checked); applySettings(); });
   bindToggle('set-invert', 'invertY');
@@ -1023,7 +1175,8 @@ export const ui = {
   init() {
     for (const id of ['hud-objective', 'hud-timer', 'hud-progress', 'hud-progress-fill', 'hud-score', 'hud-mode-ico', 'hud-hint', 'hp-fill', 'hp-lag',
       'hp-num', 'health', 'lowhp', 'damage-vignette', 'wpn-name', 'ammo-mag', 'ammo-res', 'ammo', 'nade-count', 'fire-mode', 'reload-bar',
-      'reload-fill', 'crosshair', 'scope', 'interact', 'interact-label', 'interact-ring', 'interact-key', 'fps', 'center-msg', 'minimap', 'waypoints']) {
+      'reload-fill', 'crosshair', 'scope', 'interact', 'interact-label', 'interact-ring', 'interact-key', 'fps', 'center-msg', 'minimap', 'waypoints',
+      'threat-dirs', 'threat-icons']) {
       DOM[id] = $(id);
     }
     // navigation
@@ -1054,9 +1207,10 @@ export const ui = {
       const r = await modal({ title: 'Quit to menu?', body: 'Progress in this attempt is lost.', buttons: [{ label: 'Stay' }, { label: 'Quit', danger: true }] });
       if (r === 1) { game.quit(); toMenu(); }
     });
-    $('res-menu').addEventListener('click', () => { game.quit(); toMenu(); });
-    $('res-retry').addEventListener('click', () => startOperation(game.session.def));
-    $('res-next').addEventListener('click', () => { const n = game.session && game.session.summary && game.session.summary.next; if (n) startOperation(n); });
+    $('res-menu').addEventListener('click', () => { stopChain(); game.quit(); toMenu(); });
+    $('res-retry').addEventListener('click', () => { stopChain(); startOperation(game.session.def); });
+    $('res-next').addEventListener('click', () => { stopChain(); const n = game.session && game.session.summary && game.session.summary.next; if (n) startOperation(n); });
+    $('chain-cancel').addEventListener('click', () => { stopChain(); $('res-next').focus({ preventScroll: true }); });
     // armory tabs
     for (const t of $$('#shop-tabs .tab')) t.addEventListener('click', () => { armory.tab = t.dataset.tab; renderShop(); });
     bindSettings();
@@ -1075,6 +1229,7 @@ export const ui = {
     window.addEventListener('keydown', (e) => {
       if (e.code !== 'Escape') return;
       if (modalOpen) { closeModal(-1); return; }
+      if (chainTimer) { stopChain(); return; }
       if (game.state === 'paused' && active.includes('scr-settings')) { back(); return; }
       if (active.length === 1 && active[0] === 'scr-brief') { pendingStart = null; game.quit(); toMenu(); return; }   // cancel the briefing
       if (active.length === 1 && $(active[0]).querySelector('[data-back]')) back();
@@ -1084,6 +1239,7 @@ export const ui = {
     events.on('hit:confirmed', onHit);
     events.on('actor:killed', onKilled);
     events.on('game:reward', onReward);
+    events.on('game:callout', onCallout);
     events.on('hud:message', (e) => centerMsg(e.text, '', e.bad));
     events.on('game:countdown', (e) => centerMsg(String(e.n)));
     events.on('game:go', () => {
@@ -1132,4 +1288,5 @@ export const ui = {
   },
 
   menu() { toMenu(); },
+  shouldHotDrop, hotDrop,
 };

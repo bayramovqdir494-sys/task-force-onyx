@@ -23,7 +23,8 @@ import { WEAPONS, grenades } from './weapons.js';
 import { Player } from './player.js';
 import { aiSystem } from './ai.js';
 import { MAPS, getOp, nextOp, quickPlayDef, starsFor, starGoals, ENEMY_WEAPONS, ENEMY_LOOKS, ALLY_LOOK, ALLY_WEAPONS,
-  DIFFICULTIES, opUnlocked } from './levels.js';
+  DIFFICULTIES, opUnlocked, archetypeMix, ARCH_WEAPONS, ARCH_AT } from './levels.js';
+import { hooks } from './hooks.js';
 import { createMode, MODE_INFO } from './modes.js';
 import { save } from './save.js';
 import { meta } from './meta.js';
@@ -56,6 +57,12 @@ export function requiredAssets(def, loadout) {
     if (Array.isArray(g.weapons)) g.weapons.forEach((w) => weapons.add(w)); else if (g.weapons) pools.add(g.weapons);
   }
   for (const p of pools) for (const w of ENEMY_WEAPONS[p] || []) weapons.add(w);
+  for (const a of new Set(archetypeMix(def))) {
+    if (a === 'laser') ENEMY_WEAPONS.sniper.forEach((w) => weapons.add(w));
+    const aw = ARCH_WEAPONS[a] && (ARCH_WEAPONS[a][def.difficulty] || ARCH_WEAPONS[a].normal);
+    if (aw) aw.forEach((w) => weapons.add(w));
+  }
+  for (const w of [...weapons]) if (WEAPONS[w] && WEAPONS[w].model !== w) { weapons.delete(w); weapons.add(WEAPONS[w].model); }   // enemy-only guns reuse a model
   if (def.allies) ALLY_WEAPONS.forEach((w) => weapons.add(w));
   const env = map.env(def.variant);
   return {
@@ -101,6 +108,9 @@ export const game = {
       def, map, env: built.env, mode: null, player: null, time: 0, countdown: COUNTDOWN, endT: 0, ended: false, summary: null,
       stats: freshStats(), rng: seededRandom(hashString(def.id) ^ (Date.now() & 0xffff)), guardIdx: 0, routeIdx: 0, spawnIdx: 0,
       messages: [],
+      archPool: archetypeMix(def),
+      // juice state: multi-kill chain, kills without taking damage, final-kill slow motion
+      lastKillT: -99, chain: 0, cleanKills: 0, slowT: 0, timeScale: 1,
       spawnGroup: (spec, team = 'viper') => this._spawnGroup(spec, team),
       message: (text, bad = false) => events.emit('hud:message', { text, bad }),
       objectiveDone: (kind) => { s.stats.objectives++; meta.track('objective', { kind }); events.emit('game:reward', { text: 'OBJECTIVE', coins: TUNING.coins.objective, kind: 'objective' }); },
@@ -114,6 +124,8 @@ export const game = {
       aimAssist: save.setting('aimAssist') !== false, autoFire: !!save.setting('autoFire') && input.isTouch,
     });
     aiSystem.setPlayer(s.player);
+    aiSystem.attackCap = TUNING.attackTokens[def.difficulty] || 3;
+    aiSystem.grenadeCap = TUNING.grenadeCap[def.difficulty] || 1;
     // hostiles + allies
     for (const g of def.enemies || []) this._spawnGroup(g, 'viper');
     for (let i = 0; i < (def.allies || 0); i++) this._spawnAlly(i);
@@ -130,15 +142,15 @@ export const game = {
     return s;
   },
 
-  /** Start the countdown (after the briefing). */
-  begin() {
+  /** Start the countdown (after the briefing). countdown: seconds (the first-launch hot drop uses a shorter one). */
+  begin(countdown = COUNTDOWN) {
     const s = this.session;
     if (!s || this.state !== 'ready') return;
-    s.countdown = COUNTDOWN;
+    s.countdown = countdown;
     this.state = 'countdown';
     input.setEnabled(false);
     events.emit('game:start', { def: s.def });
-    events.emit('game:countdown', { n: COUNTDOWN });
+    events.emit('game:countdown', { n: Math.ceil(countdown) });
     if (s.def.hints) events.emit('game:hints', { def: s.def });
     CONFIG.onEvent('start', { op: s.def.id });
   },
@@ -191,9 +203,23 @@ export const game = {
         }
       }
       const look = looks[(aiSystem.agents.length + i) % 3 === 2 ? 1 : 0];
-      const weapon = pool[Math.floor(s.rng() * pool.length)];
+      let weapon = pool[Math.floor(s.rng() * pool.length)];
+      // archetype: sniper groups are always laser snipers; the op's mix fills the spawn types each archetype prefers
+      let arch = null, role = spec.role;
+      if (team === 'viper') {
+        if (spec.role === 'sniper' || spec.weapons === 'sniper') arch = 'laser';
+        else if (spec.arch) arch = spec.arch;
+        else {
+          const k = s.archPool.findIndex((x) => (ARCH_AT[x] || []).includes(spec.at || 'spawn'));
+          if (k >= 0) arch = s.archPool.splice(k, 1)[0];
+        }
+        if (arch === 'laser' && WEAPONS[weapon] && WEAPONS[weapon].cls !== 'sniper') weapon = ENEMY_WEAPONS.sniper[Math.floor(s.rng() * ENEMY_WEAPONS.sniper.length)];
+        const aw = arch && ARCH_WEAPONS[arch] && (ARCH_WEAPONS[arch][diff] || ARCH_WEAPONS[arch].normal);
+        if (aw) weapon = aw[Math.floor(s.rng() * aw.length)];
+        if (arch === 'laser') role = 'sniper'; else if (arch === 'rusher') role = 'rusher';
+      }
       const a = aiSystem.spawn({
-        team, pos, yaw, difficulty: diff, weapon: WEAPONS[weapon] ? weapon : 'ar_q1', role: spec.role,
+        team, pos, yaw, difficulty: diff, weapon: WEAPONS[weapon] ? weapon : 'ar_q1', role, arch,
         charKey: look[0], tint: look[1], tintKey: `${def.map}:${look[0]}:${look[1] ? look[1].color : 0}`, squad: team,
       });
       if (order) a.setOrder(order);
@@ -216,10 +242,21 @@ export const game = {
   update(dt) {
     const s = this.session;
     if (!s || this.state === 'idle' || this.state === 'loading' || this.state === 'ready') return;
-    dt = Math.min(dt, 0.05);
-    input.update(dt);
+    const rdt = Math.min(dt, 0.05);       // real time (input, end delay)
+    dt = rdt;
+    input.update(rdt);
     if (this.state === 'paused') { input.endFrame(); return; }
     const pl = s.player, m = s.mode;
+    // final-kill slow motion: ~0.25x for ~1.2 s, easing back at the end
+    let slowK = 0;
+    if (s.slowT > 0) {
+      s.slowT -= rdt;
+      slowK = s.slowT > 0.3 ? 1 : Math.max(0, s.slowT / 0.3);
+      if (s.slowT <= 0) { slowK = 0; audio.muffle(false); }
+    }
+    s.timeScale = 1 - (1 - TUNING.juice.slowmoScale) * slowK;
+    dt *= s.timeScale;
+    if (this.state === 'playing' && !hooks.started && (input.move.x || input.move.y || input.look.x || input.look.y || input.held('fire') || input.held('aim'))) hooks.input();
     if (this.state === 'countdown') {
       const before = Math.ceil(s.countdown);
       s.countdown -= dt;
@@ -229,6 +266,7 @@ export const game = {
         this.state = 'playing';
         aiSystem.active = true;
         input.setEnabled(true);
+        hooks.arm();
         events.emit('game:go', {});
         audio.ui('confirm');
       }
@@ -236,7 +274,7 @@ export const game = {
       s.time += dt;
       m.update(dt);
     } else if (this.state === 'ended') {
-      s.endT += dt;
+      s.endT += rdt;
       if (s.endT > 0.6) aiSystem.active = false;
       if (!s.ended && s.endT >= END_DELAY) {
         s.ended = true;
@@ -252,6 +290,7 @@ export const game = {
     combat.update(dt);
     fx.update(dt);
     pl.cameraUpdate(dt);
+    if (slowK > 0 && engine.camera) { engine.camera.fov = pl.fov * (1 - 0.09 * slowK); engine.camera.updateProjectionMatrix(); }   // slight push-in
     audio.update();
     if (this.state === 'playing' && m.result) this._finish();
     else if (this.state === 'playing' && input.pressed('pause')) this.pause();     // Esc / P / gamepad Start
@@ -284,8 +323,19 @@ export const game = {
       if (e.headshot) { coins += TUNING.coins.headshot; text = 'HEADSHOT'; }
       if (grenade) text = 'GRENADE KILL';
       if (e.weapon === 'barrel') text = 'EXPLOSIVE KILL';
-      events.emit('game:reward', { text, coins, kind: e.headshot ? 'head' : 'kill' });
-      if (st.streak >= 3 && st.streak % 3 === 0) s.message(`${st.streak} kills in a row`);
+      const xp = TUNING.xp.kill + (e.headshot ? TUNING.xp.headshot : 0);
+      events.emit('game:reward', { text, coins, xp, kind: e.headshot ? 'head' : 'kill' });
+      // multi-kill chain and kills without taking damage (text callouts only)
+      s.chain = s.time - s.lastKillT <= TUNING.juice.multiKillWindow ? s.chain + 1 : 1;
+      s.lastKillT = s.time;
+      s.cleanKills++;
+      if (s.cleanKills >= TUNING.juice.overwatchKills) {
+        s.cleanKills = 0;
+        aiSystem.overwatchT = TUNING.juice.overwatchSec;
+        events.emit('game:callout', { text: 'Clean Sweep', sub: 'Overwatch: hostiles marked', kind: 'sweep' });
+      } else if (s.chain >= 2) {
+        events.emit('game:callout', { text: s.chain === 2 ? 'Double Kill' : s.chain === 3 ? 'Triple Kill' : 'Multi Kill', sub: '', kind: 'multi' });
+      } else if (st.streak >= 3 && st.streak % 3 === 0) s.message(`${st.streak} kills in a row`);
       meta.track('kill', { headshot: !!e.headshot, cls: w ? w.cls : null, grenade, explosive: !!e.explosive });
     } else if (e.assists && e.assists.includes(pl)) {
       st.assists++;
@@ -295,7 +345,7 @@ export const game = {
 
   _onDamaged(e) {
     const s = this.session;
-    if (s && this.state === 'playing') s.stats.damageTaken += e.amount;
+    if (s && this.state === 'playing') { s.stats.damageTaken += e.amount; s.cleanKills = 0; }
   },
 
   // ------------------------------------------------------------------ results
@@ -304,7 +354,9 @@ export const game = {
     this.state = 'ended';
     s.endT = 0;
     input.setAction(null);
+    hooks.stop();
     const won = m.result === 'win';
+    if (won && s.time - s.lastKillT < 0.6) { s.slowT = TUNING.juice.slowmoSec; audio.muffle(true); }   // the final kill plays out in slow motion
     const st = s.stats;
     st.shots = pl.stats.shots; st.hits = pl.stats.hits;
     const r = { won, time: s.time, health: pl.alive ? pl.health : 0, maxHealth: pl.maxHealth, deaths: st.deaths };
@@ -353,6 +405,7 @@ export const game = {
     this._prevState = this.state;
     this.state = 'paused';
     input.setEnabled(false);
+    hooks.stop();
     setPaused(true);
     events.emit('game:pause', {});
     return true;
@@ -361,7 +414,7 @@ export const game = {
   resume() {
     if (this.state !== 'paused') return false;
     this.state = this._prevState || 'playing';
-    if (this.state === 'playing') input.setEnabled(true);
+    if (this.state === 'playing') { input.setEnabled(true); hooks.arm(); }
     setPaused(false);
     events.emit('game:resume', {});
     return true;
@@ -377,6 +430,8 @@ export const game = {
   },
   teardown() {
     const s = this.session;
+    hooks.stop();
+    audio.muffle(false);
     if (s) {
       if (s.mode) s.mode.dispose();
       if (s.player) s.player.dispose();

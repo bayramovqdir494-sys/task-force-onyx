@@ -17,6 +17,7 @@ const IMPACT = {
   wood: { sparks: 1, dust: 3, dustColor: [0.5, 0.38, 0.24], decal: [0.22, 0.15, 0.08] },
   body: { sparks: 3, dust: 2, dustColor: [0.32, 0.3, 0.28], decal: null },
 };
+const MAX_MARKERS = 3, MAX_ARCS = 2, MAX_HELMETS = 4, MAX_LASERS = 3, ARC_PTS = 22;
 
 const Z = new THREE.Vector3(0, 0, 1);
 const X_AXIS = new THREE.Vector3(1, 0, 0);
@@ -187,6 +188,7 @@ class Particles {
 const S = {
   ready: false, tex: null, flashes: [], lights: [], tracers: null, tracerData: [], sparks: null, fire: null, smoke: null,
   decals: null, decalI: 0, scorch: null, scorchI: 0, casings: null, casingData: [], casingI: 0, rings: [],
+  markers: [], arcs: [], helmets: [], lasers: [],
 };
 
 function budget(n) { const p = engine.preset ? engine.preset.particles : 1; return Math.max(n > 0 ? 1 : 0, Math.round(n * p)); }
@@ -287,8 +289,158 @@ export const fx = {
       root.add(m);
       S.rings.push(m);
     }
+    this._initTelegraphs(root);
     S.ready = true;
   },
+
+  /** Pools for enemy telegraphs and kill props: grenade danger rings, throw arcs, helmets, sniper lasers + glints. */
+  _initTelegraphs(root) {
+    // grenade: thin danger circle at the blast radius + a disc that fills toward detonation
+    const ringG = new THREE.RingGeometry(0.93, 1, 56); ringG.rotateX(-Math.PI / 2);
+    const discG = new THREE.CircleGeometry(1, 40); discG.rotateX(-Math.PI / 2);
+    const ground = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, fog: false,
+      polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
+    for (let i = 0; i < MAX_MARKERS; i++) {
+      const g = new THREE.Group();
+      const ring = new THREE.Mesh(ringG, ground(0xff4a30, 0.7));
+      const disc = new THREE.Mesh(discG, ground(0xff3a22, 0.22));
+      ring.renderOrder = disc.renderOrder = 6;
+      g.add(ring, disc);
+      g.visible = false;
+      g.userData = { on: false, ring, disc, r: 6 };
+      root.add(g);
+      S.markers.push(g);
+    }
+    // throw arc: a dotted line of glowing points along the predicted flight
+    for (let i = 0; i < MAX_ARCS; i++) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ARC_PTS * 3), 3).setUsage(THREE.DynamicDrawUsage));
+      const mat = new THREE.PointsMaterial({ map: S.tex.dot, color: new THREE.Color(1, 0.55, 0.25).multiplyScalar(2), size: 0.16, sizeAttenuation: true,
+        transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+      const p = new THREE.Points(geo, mat);
+      p.frustumCulled = false; p.visible = false; p.renderOrder = 12;
+      p.userData = { life: 0 };
+      root.add(p);
+      S.arcs.push(p);
+    }
+    // helmets knocked off by a headshot kill (small physics props, no gore)
+    const hg = new THREE.SphereGeometry(0.135, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+    const brim = new THREE.CylinderGeometry(0.15, 0.15, 0.025, 14, 1, true);
+    for (let i = 0; i < MAX_HELMETS; i++) {
+      const g = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({ color: 0x5d6450, roughness: 0.55, metalness: 0.25, side: THREE.DoubleSide });
+      const shell = new THREE.Mesh(hg, mat), rim = new THREE.Mesh(brim, mat);
+      shell.castShadow = true;
+      g.add(shell, rim);
+      g.visible = false;
+      g.userData = { life: 0, v: new THREE.Vector3(), w: new THREE.Vector3(), mat };
+      root.add(g);
+      S.helmets.push(g);
+    }
+    // laser sights (thin additive beams along +Z, length 1) and lens glints
+    const bg = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true); bg.rotateX(Math.PI / 2); bg.translate(0, 0, 0.5);
+    const bm = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.12, 0.08).multiplyScalar(2.2), transparent: true, opacity: 0.75,
+      blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+    const gm = new THREE.SpriteMaterial({ map: S.tex.flash, color: new THREE.Color(1, 0.92, 0.8).multiplyScalar(2.5), blending: THREE.AdditiveBlending,
+      transparent: true, depthWrite: false, depthTest: true, fog: false });
+    for (let i = 0; i < MAX_LASERS; i++) {
+      const beam = new THREE.Mesh(bg, bm.clone());
+      beam.frustumCulled = false; beam.visible = false; beam.renderOrder = 13;
+      const glint = new THREE.Sprite(gm.clone());
+      glint.visible = false; glint.renderOrder = 14;
+      root.add(beam, glint);
+      S.lasers.push({ beam, glint, owner: null });
+    }
+  },
+
+  /** A free grenade danger marker (radius m), or null when all are in use. */
+  grenadeMarker(radius) {
+    if (!S.ready) return null;
+    const m = S.markers.find((x) => !x.userData.on);
+    if (!m) return null;
+    m.userData.on = true; m.userData.r = radius;
+    m.scale.set(radius, 1, radius);
+    m.userData.disc.scale.set(0.001, 1, 0.001);
+    return m;
+  },
+  updateGrenadeMarker(m, pos, progress) {
+    m.visible = true;
+    m.position.set(pos.x, 0.04, pos.z);
+    const p = Math.max(0.02, Math.min(1, progress));
+    m.userData.disc.scale.set(p, 1, p);
+    m.userData.ring.material.opacity = 0.45 + 0.4 * (0.5 + 0.5 * Math.sin(engine._time * (8 + 18 * p)));
+  },
+  releaseGrenadeMarker(m) { if (m) { m.userData.on = false; m.visible = false; } },
+
+  /** Dotted throw arc through the given points (Vector3[]), visible for `life` seconds. */
+  throwArc(points, life = 0.9) {
+    if (!S.ready || !points.length) return;
+    const p = S.arcs.find((x) => x.userData.life <= 0) || S.arcs[0];
+    const a = p.geometry.attributes.position;
+    for (let i = 0; i < ARC_PTS; i++) {
+      const q = points[Math.min(points.length - 1, Math.round((i / (ARC_PTS - 1)) * (points.length - 1)))];
+      a.setXYZ(i, q.x, Math.max(0.05, q.y), q.z);
+    }
+    a.needsUpdate = true;
+    p.userData.life = p.userData.life0 = life;
+    p.visible = true;
+  },
+
+  /** Armour plate hit: grey-blue chips and a metallic clank instead of the dull body thud. */
+  armorHit(pos, dir) {
+    if (!S.ready) return;
+    const n = budget(7);
+    for (let i = 0; i < n; i++) {
+      _v.set(-dir.x + rand(-0.8, 0.8), -dir.y + rand(-0.2, 1.0), -dir.z + rand(-0.8, 0.8)).normalize().multiplyScalar(rand(2.5, 6));
+      S.sparks.spawn(pos.x, pos.y, pos.z, _v.x, _v.y, _v.z, rand(0.03, 0.055), rand(0.25, 0.5), 0.7, 0.85, 1.15, 1);
+    }
+    S.smoke.spawn(pos.x, pos.y, pos.z, -dir.x * 0.6, 0.3, -dir.z * 0.6, 0.22, 0.7, 0.55, 0.6, 0.7, 0.5);
+    audio.play3D('armor_hit', pos, { range: 50, volume: 0.9 });
+  },
+
+  /** Knock a helmet off (headshot kill). pos: head, dir: bullet direction. */
+  helmetPop(pos, dir, color = null) {
+    if (!S.ready) return;
+    const h = S.helmets.find((x) => x.userData.life <= 0) || S.helmets[0];
+    const u = h.userData;
+    h.position.copy(pos);
+    h.rotation.set(0, Math.random() * 6, 0);
+    u.v.set(dir.x * 3.2 + rand(-0.6, 0.6), rand(2.6, 3.8), dir.z * 3.2 + rand(-0.6, 0.6));
+    u.w.set(rand(-9, 9), rand(-6, 6), rand(-9, 9));
+    u.life = 4;
+    if (color !== null) u.mat.color.setHex(color);
+    h.visible = true;
+  },
+
+  /** A laser sight + glint slot for a sniper (released with releaseLaser). */
+  laser(owner) {
+    if (!S.ready) return null;
+    const l = S.lasers.find((x) => !x.owner);
+    if (!l) return null;
+    l.owner = owner;
+    return l;
+  },
+  /** Draw a laser from `from` along unit `dir` for `len` m. intensity 0..1 (sweep dim, lock bright). glint: lens flare size (0 = off). */
+  setLaser(l, from, dir, len, intensity, glint) {
+    if (!l) return;
+    const b = l.beam;
+    b.visible = intensity > 0.01;
+    if (b.visible) {
+      b.position.copy(from);
+      _q.setFromUnitVectors(Z, dir);
+      b.quaternion.copy(_q);
+      const w = 0.011 + 0.008 * intensity;
+      b.scale.set(w, w, Math.max(0.1, len));
+      b.material.opacity = 0.35 + 0.6 * intensity;
+    }
+    l.glint.visible = glint > 0.01;
+    if (l.glint.visible) {
+      l.glint.position.copy(from);
+      l.glint.scale.setScalar(glint);
+      l.glint.material.rotation = engine._time * 0.7;
+    }
+  },
+  releaseLaser(l) { if (!l) return; l.owner = null; l.beam.visible = false; l.glint.visible = false; },
 
   /** Muzzle flash at pos pointing along dir (normalised). cls sizes it. */
   muzzle(pos, dir, cls = 'ar', isPlayer = false) {
@@ -515,6 +667,31 @@ export const fx = {
       S.casings.setMatrixAt(i, _m);
     }
     if (anyC || S._casingsDirty) { S.casings.instanceMatrix.needsUpdate = true; S._casingsDirty = anyC; }
+    // throw arcs fade out
+    for (const p of S.arcs) {
+      if (p.userData.life <= 0) continue;
+      p.userData.life -= dt;
+      p.material.opacity = Math.max(0, p.userData.life / p.userData.life0);
+      if (p.userData.life <= 0) p.visible = false;
+    }
+    // helmets: tumble, bounce on the ground, rest, disappear
+    for (const h of S.helmets) {
+      const u = h.userData;
+      if (u.life <= 0) continue;
+      u.life -= dt;
+      if (u.life <= 0) { h.visible = false; continue; }
+      if (h.position.y > 0.07 || u.v.y > 0.05) {
+        u.v.y -= 9.8 * dt;
+        h.position.addScaledVector(u.v, dt);
+        h.rotation.x += u.w.x * dt; h.rotation.y += u.w.y * dt; h.rotation.z += u.w.z * dt;
+        if (h.position.y < 0.07) {
+          h.position.y = 0.07;
+          if (Math.abs(u.v.y) > 1) { u.v.y = -u.v.y * 0.35; u.v.x *= 0.5; u.v.z *= 0.5; u.w.multiplyScalar(0.5); audio.play3D('tink', h.position, { range: 20, volume: 0.35 }); }
+          else { u.v.set(0, 0, 0); h.rotation.x = Math.PI; h.rotation.z = 0; }
+        }
+      }
+      if (u.life < 0.5) h.scale.setScalar(Math.max(0.01, u.life / 0.5)); else if (h.scale.x !== 1) h.scale.setScalar(1);
+    }
     // shockwave rings
     for (const r of S.rings) {
       if (r.userData.t >= 1) continue;
@@ -540,6 +717,10 @@ export const fx = {
     S.decals.instanceMatrix.needsUpdate = true; S.scorch.instanceMatrix.needsUpdate = true;
     S.decalI = 0; S.scorchI = 0; S.casingI = 0;
     for (const r of S.rings) { r.userData.t = 1; r.visible = false; }
+    for (const m of S.markers) this.releaseGrenadeMarker(m);
+    for (const p of S.arcs) { p.userData.life = 0; p.visible = false; }
+    for (const h of S.helmets) { h.userData.life = 0; h.visible = false; h.scale.setScalar(1); }
+    for (const l of S.lasers) this.releaseLaser(l);
     S.sparks.clear(); S.fire.clear(); S.smoke.clear();
   },
 

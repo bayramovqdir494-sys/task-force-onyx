@@ -354,7 +354,32 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 .hitmarker.show{animation:hm .22s ease-out}
 .hitmarker.head i{background:var(--gold-hi);box-shadow:0 0 6px var(--gold)}
 .hitmarker.kill i{background:var(--red);width:16px;box-shadow:0 0 6px var(--red)}
+.hitmarker.armor i{background:#9fb4cc;box-shadow:0 0 4px #4d6a8a}
+.hitmarker.head i{width:16px;height:3px}
+.hitmarker.head.show{animation:hmHead .3s ease-out}
 @keyframes hm{0%{opacity:1;transform:scale(1.4)}100%{opacity:0;transform:scale(1)}}
+@keyframes hmHead{0%{opacity:1;transform:scale(2.1)}100%{opacity:0;transform:scale(1.35)}}
+/* enemy telegraphs: sniper lock arcs (yellow, before damage), grenade / cook / bark icons, overwatch marks */
+.threat-dirs{position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none}
+.threat-dir{position:absolute;left:-70px;top:-176px;width:140px;height:40px;transform-origin:70px 176px;
+  background:radial-gradient(ellipse at 50% 100%,rgba(255,206,60,.9),rgba(255,206,60,0) 72%);
+  clip-path:polygon(0 0,100% 0,72% 100%,28% 100%);animation:threatPulse .35s ease-in-out infinite alternate}
+@keyframes threatPulse{from{opacity:.55}to{opacity:1}}
+.threat-icons{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.ti{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:1px;font:700 .62rem var(--mono);color:#ff6a4a;
+  letter-spacing:.04em;white-space:nowrap;will-change:transform;filter:drop-shadow(0 0 3px rgba(0,0,0,.9))}
+.ti .ico{width:1.9em;height:1.9em}
+.ti.nade .ico{animation:dotPulse .35s ease-in-out infinite}
+.ti.cook{color:#ffb347}.ti.bark{color:#ff4a3a}.ti.bark .ico{animation:dotPulse .25s ease-in-out infinite}
+.ow-mark{position:absolute;left:0;top:0;width:12px;height:12px;margin:-6px 0 0 -6px;border:2px solid #ff6a5a;transform-origin:50% 50%;
+  box-shadow:0 0 6px rgba(255,90,70,.7);will-change:transform;pointer-events:none}
+.callout{position:absolute;left:0;right:0;top:30%;text-align:center;font-weight:800;letter-spacing:.32em;font-size:clamp(16px,3.4vmin,28px);
+  color:var(--gold-hi);opacity:0;text-shadow:0 0 14px var(--gold-glow),0 2px 4px #000;pointer-events:none;text-transform:uppercase}
+.callout small{display:block;font-size:.45em;letter-spacing:.36em;color:var(--text);margin-top:.4em}
+.callout.show{animation:callout 1.6s ease forwards}
+.callout.sweep{color:#9fd8ff;text-shadow:0 0 14px rgba(90,174,228,.6),0 2px 4px #000}
+@keyframes callout{0%{opacity:0;transform:scale(1.25)}10%{opacity:1;transform:none}78%{opacity:1}100%{opacity:0;transform:translateY(-8px)}}
+.rp .xp{margin-left:.5em;color:#9fd8ff;font-weight:700}
 .dmg-dirs{position:absolute;left:50%;top:50%;width:0;height:0}
 .dmg-dir{position:absolute;left:-60px;top:-160px;width:120px;height:44px;transform-origin:60px 160px;
   background:radial-gradient(ellipse at 50% 100%,rgba(255,70,40,.85),rgba(255,70,40,0) 70%);
@@ -498,6 +523,12 @@ body.is-touch .interact{top:58%}
 .result-coins .ico{width:1.2em;height:1.2em}
 .res-bonus{font-size:.7rem;font-family:var(--font);letter-spacing:.16em;color:var(--muted);font-weight:600}
 .result-btns{display:flex;gap:.6rem;flex-wrap:wrap;justify-content:center;width:100%}
+.res-chain{width:100%;display:flex;flex-direction:column;gap:.4rem;padding:.6rem .8rem;border:1px solid var(--line-strong);border-radius:var(--r);background:rgba(0,0,0,.28)}
+.chain-row{display:flex;justify-content:space-between;align-items:center;gap:.6rem;font-size:.72rem;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+.chain-row b{color:var(--gold-hi);font-family:var(--mono);letter-spacing:.04em}
+.chain-unlock{font-size:.72rem;letter-spacing:.12em;color:var(--text)}
+.chain-auto{display:flex;align-items:center;justify-content:space-between;gap:.6rem;font-size:.78rem;letter-spacing:.14em;text-transform:uppercase;color:var(--gold-hi)}
+.chain-auto .btn{min-height:36px;padding:.3em .9em;font-size:.72rem}
 .result-btns .btn{flex:1;min-width:8em}
 
 /* ---------- shop ---------- */
@@ -828,6 +859,9 @@ window.GAME_CONFIG = Object.assign({
     <div class="crosshair" id="crosshair"><i class="ch-t"></i><i class="ch-b"></i><i class="ch-l"></i><i class="ch-r"></i><i class="ch-dot"></i></div>
     <div class="hitmarker" id="hitmarker"><i></i><i></i><i></i><i></i></div>
     <div class="dmg-dirs" id="dmg-dirs"></div>
+    <div class="threat-dirs" id="threat-dirs"><i class="threat-dir" hidden></i><i class="threat-dir" hidden></i></div>
+    <div class="threat-icons" id="threat-icons"></div>
+    <div class="callout" id="callout"></div>
     <div class="interact" id="interact" hidden>
       <svg class="ring" viewBox="0 0 100 100"><circle class="ring-bg" cx="50" cy="50" r="44"/><circle class="ring-fg" id="interact-ring" cx="50" cy="50" r="44" pathLength="100"/></svg>
       <div class="interact-key" id="interact-key">E</div>
@@ -892,6 +926,12 @@ window.GAME_CONFIG = Object.assign({
       </div>
       <div class="result-stats" id="res-stats"></div>
       <div class="result-coins"><svg class="ico fill coin"><use href="#i-coin"/></svg><span id="res-coins">+0</span><span class="res-bonus" id="res-bonus"></span></div>
+      <div class="res-chain" id="res-chain" hidden>
+        <div class="chain-row"><span>Campaign</span><b id="chain-count">0 / 12</b></div>
+        <div class="bar thin"><div class="bar-fill" id="chain-fill"></div></div>
+        <div class="chain-unlock" id="chain-unlock"></div>
+        <div class="chain-auto" id="chain-auto" hidden><span id="chain-text">Next operation in 5</span><button class="btn" type="button" id="chain-cancel">Stay here</button></div>
+      </div>
       <div class="result-btns">
         <button class="btn" type="button" id="res-menu">Menu</button>
         <button class="btn" type="button" id="res-retry"><svg class="ico"><use href="#i-reload"/></svg>Retry</button>
@@ -971,6 +1011,7 @@ window.GAME_CONFIG = Object.assign({
         <div class="set-row" style="flex-direction:column;align-items:stretch;gap:.5rem"><span>Quality</span><div class="seg" id="set-quality"></div></div>
         <div class="set-note" id="set-quality-note"></div>
         <label class="set-row"><span>Screen shake</span><span class="toggle"><input type="checkbox" id="set-shake"><i></i></span></label>
+        <label class="set-row"><span>Shake strength</span><input type="range" id="set-shakeamt" min="0" max="1" step="0.05"><output id="set-shakeamt-out">100</output></label>
         <label class="set-row"><span>Show FPS</span><span class="toggle"><input type="checkbox" id="set-fps"><i></i></span></label>
         <div class="set-row"><span>Fullscreen</span><button class="btn" type="button" id="set-fullscreen"><svg class="ico"><use href="#i-expand"/></svg>Toggle</button></div>
         <h3 style="margin-top:1rem">Data</h3>

@@ -333,6 +333,39 @@ export const ENEMY_LOOKS = {
   outpost: [['soldier_ccby', { color: 0x9c8460, strength: 0.42 }], ['soldier_ccby', { color: 0x7d6a4c, strength: 0.4 }]],
   blacksite: [['soldier_ccby', { color: 0x4b5260, strength: 0.5 }], ['soldier_ccby', { color: 0x5a4f48, strength: 0.45 }]],
 };
+/** Weapons per enemy archetype (heavy: hostile-only LMG; rusher: close range by difficulty). */
+export const ARCH_WEAPONS = {
+  heavy: { easy: ['lmg_heavy'], normal: ['lmg_heavy'], hard: ['lmg_heavy'], elite: ['lmg_heavy'] },
+  rusher: { easy: ['smg_q1'], normal: ['shotgun_q', 'smg_q2'], hard: ['shotgun_pump', 'smg_west'], elite: ['shotgun_pump', 'smg_west'] },
+};
+/** Spawn points each archetype prefers (heavy holds ground, rushers come from patrols / reinforcements). */
+export const ARCH_AT = {
+  heavy: ['guard', 'site', 'flag'], rusher: ['patrol', 'spawn'], laser: ['guard', 'site', 'flag'], grenadier: ['guard', 'site', 'patrol', 'flag', 'spawn'],
+};
+/** Campaign archetype mix (on top of each op's sniper groups, which are always laser snipers). */
+const OP_MIX = {
+  op01: [],
+  op02: ['heavy', 'rusher'],
+  op03: ['rusher', 'rusher', 'grenadier'],
+  op04: ['heavy', 'grenadier', 'rusher'],
+  op05: ['heavy', 'rusher', 'grenadier'],
+  op06: ['rusher', 'rusher', 'laser'],
+  op07: ['heavy', 'rusher', 'rusher', 'grenadier'],
+  op08: ['heavy', 'rusher', 'grenadier', 'laser'],
+  op09: ['heavy', 'rusher', 'rusher', 'laser'],
+  op10: ['heavy', 'heavy', 'rusher', 'grenadier'],
+  op11: ['heavy', 'rusher', 'rusher', 'grenadier', 'laser'],
+  op12: ['heavy', 'heavy', 'rusher', 'rusher', 'grenadier'],
+};
+const QP_MIX = { easy: ['rusher'], normal: ['heavy', 'rusher', 'grenadier'], hard: ['heavy', 'rusher', 'rusher', 'grenadier', 'laser'],
+  elite: ['heavy', 'heavy', 'rusher', 'rusher', 'grenadier', 'laser'] };
+/** The archetypes mixed into an operation (def.mix overrides). */
+export function archetypeMix(def) {
+  if (Array.isArray(def.mix)) return def.mix.slice();
+  if (def.kind === 'campaign') return (OP_MIX[def.id] || []).slice();
+  return (QP_MIX[def.difficulty] || QP_MIX.normal).slice();
+}
+
 export const ALLY_LOOK = ['swat', { color: 0x2f4a66, strength: 0.4 }];
 export const ALLY_WEAPONS = ['ar_q3', 'smg_west', 'ar_west'];
 

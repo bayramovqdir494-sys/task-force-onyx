@@ -572,6 +572,34 @@ export function shareSkeletons(root) {
   return shared.length;
 }
 
+// ------------------------------------------------------------------ hit flash + archetype kit
+// Flash: the character's meshes swap to a white-emissive twin of their material for ~60 ms (same shader
+// program, so no compile hitch). Twins are shared per source material.
+const FLASH_MATS = new Map();
+function flashMaterial(m) {
+  let f = FLASH_MATS.get(m.uuid);
+  if (!f) {
+    f = m.clone();
+    if (f.emissive) { f.emissive = new THREE.Color(0xffffff); f.emissiveIntensity = 0.85; } else if (f.color) f.color = new THREE.Color(0xffffff);
+    FLASH_MATS.set(m.uuid, f);
+  }
+  return f;
+}
+const KIT = {};
+function kitAssets() {
+  if (KIT.ready) return KIT;
+  KIT.vest = new THREE.BoxGeometry(0.42, 0.4, 0.3);
+  KIT.plate = new THREE.BoxGeometry(0.3, 0.26, 0.05);
+  KIT.pad = new THREE.BoxGeometry(0.16, 0.08, 0.2);
+  KIT.band = new THREE.TorusGeometry(0.128, 0.017, 6, 22);
+  KIT.pouch = new THREE.BoxGeometry(0.1, 0.12, 0.07);
+  KIT.vestMat = new THREE.MeshStandardMaterial({ color: 0x59626d, roughness: 0.7, metalness: 0.35 });
+  KIT.plateMat = new THREE.MeshStandardMaterial({ color: 0x6d7884, roughness: 0.45, metalness: 0.6 });
+  KIT.pouchMat = new THREE.MeshStandardMaterial({ color: 0x6b6a4a, roughness: 0.85, metalness: 0.05 });
+  KIT.ready = true;
+  return KIT;
+}
+
 // ------------------------------------------------------------------ Character
 let nextCharId = 1;
 
@@ -617,6 +645,9 @@ export class Character {
     for (const arm of [this.bones.armR, this.bones.armL]) if (arm) this._procBones.push(arm.upper, arm.lower);
     this._procBase = [];
     this._rifle = null;
+    this._freezeT = 0;
+    this._flashT = 0;
+    this._flashMeshes = null;
     this._playLower('idle', 1, 0);
     this._playUpper('aim', 0);
     this.mixer.update(0);
@@ -900,6 +931,63 @@ export class Character {
 
   setVisible(v) { this.root.visible = v; }
 
+  /** Hitstop: hold the current pose for `sec` (kill confirmation). */
+  freeze(sec = 0.05) { this._freezeT = Math.max(this._freezeT, sec); }
+
+  /** White emissive flash for `sec` on a hit. */
+  flash(sec = 0.06) {
+    if (!this._flashMeshes) {
+      this._flashMeshes = [];
+      this.model.traverse((o) => { if (o.isMesh && o.visible && !Array.isArray(o.material) && o.material) this._flashMeshes.push([o, o.material]); });
+    }
+    if (this._flashT <= 0) for (const e of this._flashMeshes) { e[1] = e[0].material; e[0].material = flashMaterial(e[1]); }
+    this._flashT = sec;
+  }
+  _endFlash() { if (this._flashMeshes) for (const [o, m] of this._flashMeshes) o.material = m; this._flashT = 0; }
+
+  /**
+   * Readable archetype kit on the existing soldier mesh (no new models): 'heavy' plate carrier + shoulder pads,
+   * 'rusher' red helmet band (own material so it can pulse), 'grenadier' grenade pouches. Returns {stripe} for the rusher.
+   */
+  addKit(kind) {
+    const K = kitAssets(), b = this.bones;
+    const chest = b.spine.length ? b.spine[b.spine.length - 1] : b.hips;
+    const out = {};
+    this.root.updateMatrixWorld(true);
+    const fwd = _v1.set(0, 0, 1).applyQuaternion(this.root.getWorldQuaternion(_q1));
+    const place = (mesh, bone, worldPos) => {
+      mesh.position.copy(worldPos);
+      mesh.quaternion.copy(_q1);
+      mesh.castShadow = true;
+      this.root.parent ? this.root.parent.add(mesh) : this.root.add(mesh);
+      (bone || this.root).attach(mesh);          // keeps the world transform, then follows the bone
+      this._flashMeshes = null;
+    };
+    if (kind === 'heavy' && chest) {
+      this.chestPos(_v2);
+      place(new THREE.Mesh(K.vest, K.vestMat), chest, _v2.clone().addScaledVector(fwd, 0.02));
+      place(new THREE.Mesh(K.plate, K.plateMat), chest, _v2.clone().addScaledVector(fwd, 0.18).setY(_v2.y + 0.06));
+      const right = _v3.crossVectors(fwd, UP).normalize();
+      if (b.neck) {
+        b.neck.getWorldPosition(_v2);
+        for (const sd of [-1, 1]) place(new THREE.Mesh(K.pad, K.vestMat), chest, _v2.clone().addScaledVector(right, 0.2 * sd).setY(_v2.y - 0.06));
+      }
+    } else if (kind === 'rusher' && b.head) {
+      const mat = new THREE.MeshStandardMaterial({ color: 0xd8261c, roughness: 0.5, metalness: 0.1, emissive: new THREE.Color(0x8a0d06), emissiveIntensity: 0.6 });
+      const band = new THREE.Mesh(K.band, mat);
+      this.headPos(_v2);
+      place(band, b.head, _v2.setY(_v2.y + 0.02));
+      band.quaternion.multiply(_q2.setFromAxisAngle(_v3.set(1, 0, 0), Math.PI / 2));   // lie flat around the head
+      out.stripe = mat;
+      this._ownMats = [mat];
+    } else if (kind === 'grenadier' && chest) {
+      this.chestPos(_v2);
+      const right = _v3.crossVectors(fwd, UP).normalize();
+      for (const sd of [-1, 0, 1]) place(new THREE.Mesh(K.pouch, K.pouchMat), chest, _v2.clone().addScaledVector(fwd, 0.17).addScaledVector(right, 0.11 * sd).setY(_v2.y - 0.12));
+    }
+    return out;
+  }
+
   // ---------------------------------------------------------------- per frame
   /** far=true: animate at ~30 Hz (distant characters). */
   update(dt, far = false) {
@@ -909,6 +997,8 @@ export class Character {
       dt = this._acc;
     }
     this._acc = 0;
+    if (this._flashT > 0) { this._flashT -= dt; if (this._flashT <= 0) this._endFlash(); }
+    if (this._freezeT > 0) { this._freezeT -= dt; return; }
     if (this._fireT > 0) this._fireT -= dt;
     // The mixer only writes a bone when its animated value changes (three.js PropertyMixer), so the
     // procedural spine twist/pitch from the last frame must be undone first or it piles up every frame
@@ -965,6 +1055,8 @@ export class Character {
   }
 
   dispose() {
+    this._endFlash();
+    if (this._ownMats) for (const m of this._ownMats) m.dispose();
     this.mixer.stopAllAction();
     this.mixer.uncacheRoot(this.model);
     this.detachWeapon();
