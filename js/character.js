@@ -985,6 +985,16 @@ export class Character {
       const right = _v3.crossVectors(fwd, UP).normalize();
       for (const sd of [-1, 0, 1]) place(new THREE.Mesh(K.pouch, K.pouchMat), chest, _v2.clone().addScaledVector(fwd, 0.17).addScaledVector(right, 0.11 * sd).setY(_v2.y - 0.12));
     }
+    // act boss: amber command band (reads on night maps, no gore / no sticker look)
+    if (kind === 'boss' && b.head) {
+      const mat = new THREE.MeshStandardMaterial({ color: 0xe0a030, roughness: 0.45, metalness: 0.2, emissive: new THREE.Color(0xa86a10), emissiveIntensity: 0.9 });
+      const band = new THREE.Mesh(K.band, mat);
+      this.headPos(_v2);
+      place(band, b.head, _v2.setY(_v2.y + 0.04));
+      band.quaternion.multiply(_q2.setFromAxisAngle(_v3.set(1, 0, 0), Math.PI / 2));
+      out.bossBand = mat;
+      this._ownMats = (this._ownMats || []).concat(mat);
+    }
     return out;
   }
 

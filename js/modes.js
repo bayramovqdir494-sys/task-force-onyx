@@ -64,6 +64,8 @@ class Mode {
   onPlayerDeath() { this.end('lose', 'You went down'); return true; }
   end(result, reason) {
     if (this.result) return;
+    if (result === 'win' && this.s.finale && this.s.finale.intercept(reason)) return;     // boss / extraction first
+    if (this.result) return;
     this.result = result;
     this.reason = reason;
     events.emit('mode:end', { result, reason });

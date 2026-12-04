@@ -25,12 +25,13 @@ export function DEFAULT_SAVE() {
     daily: { last: '', streak: 0 },
     missions: { day: '', list: [] },              // list: [{id, target, progress, reward, claimed}]
     stats: { kills: 0, headshots: 0, deaths: 0, shots: 0, hits: 0, wins: 0, losses: 0, objectives: 0,
-             grenadeKills: 0, playSec: 0, bestStreak: 0, blinds: 0, launcherKills: 0, intel: 0, flawless: 0, challenges: 0, holdoutWave: 0 },
+             grenadeKills: 0, playSec: 0, bestStreak: 0, blinds: 0, launcherKills: 0, intel: 0, flawless: 0, challenges: 0, holdoutWave: 0, bossKills: 0, extractions: 0, hostages: 0 },
     flags: { tutorialDone: false, rateShown: false, hotDrops: 0 },
     mastery: {},                                  // weaponId -> {k: kills, h: headshot kills} (mastery camos)
     ach: {},                                      // achievementId -> day unlocked
     holdout: {},                                  // mapId -> {wave, score} (best run)
     challenge: { day: '', done: false },          // daily challenge op (date-seeded)
+    bosses: {},                                   // act boss id -> true (defeated once)
   };
 }
 

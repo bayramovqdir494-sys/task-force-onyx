@@ -595,12 +595,12 @@ export const fx = {
   },
 
   /** One soft puff of a smoke screen (the grenade re-emits every ~0.7 s; ~8 alive, ~4 on low quality). */
-  smokePuff(pos, k = 1) {
+  smokePuff(pos, k = 1, col = null) {
     if (!S.ready) return;
     if (engine.preset && engine.preset.particles < 0.6 && Math.random() < 0.5) return;
     const g = rand(0.5, 0.6);
     S.smoke.spawn(pos.x + rand(-1.2, 1.2) * k, rand(0.6, 1.6), pos.z + rand(-1.2, 1.2) * k, rand(-0.25, 0.25), rand(0.05, 0.25), rand(-0.25, 0.25),
-      rand(3.6, 4.8) * k, rand(5, 6), g, g, g * 1.02, 0.92);
+      rand(3.6, 4.8) * k, rand(5, 6), col ? col[0] : g, col ? col[1] : g, col ? col[2] : g * 1.02, 0.92);
   },
   /** Flashbang pop: one bright white light burst and a few white sparks (no fireball, no scorch). */
   flashPop(pos) {

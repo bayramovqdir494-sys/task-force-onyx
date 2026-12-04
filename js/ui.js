@@ -558,6 +558,15 @@ function hudFrame(dt) {
   const prog = m.alert && m.alert.progress != null ? m.alert.progress : m.progress;
   setHidden('hud-progress', prog == null);
   if (prog != null) setStyle('hud-progress-fill', 'width', `${Math.round(clamp(prog, 0, 1) * 100)}%`);
+  // act boss health bar (finale.js)
+  const bb = m.boss;
+  setHidden('boss-bar', !bb);
+  if (bb) {
+    setText('bb-name', bb.name);
+    setText('bb-phase', bb.phase);
+    const w = `${(clamp(bb.hp, 0, 1) * 100).toFixed(1)}%`;
+    setStyle('bb-fill', 'width', w); setStyle('bb-lag', 'width', w);
+  }
   const score = m.score;
   if (H.last.score !== score) {
     H.last.score = score;
@@ -895,6 +904,8 @@ function showResult(sum) {
     if (sum.best.newScore) note.push('New high score');
   }
   if (def.kind === 'challenge' && sum.won) note.push(sum.coinParts.some((p) => p.label === 'Daily challenge') ? 'Daily challenge complete' : 'Daily challenge already paid today');
+  if (sum.boss && sum.bossDown) note.push(`${sum.boss} eliminated`);
+  if (sum.extracted) note.push('Extracted');
   if (sum.intel) note.push('Intel recovered');
   for (const a of sum.achievements || []) note.push(`Achievement: ${a}`);
   $('res-note').hidden = !note.length;
@@ -1269,7 +1280,7 @@ export const ui = {
 
   init() {
     for (const id of ['hud-objective', 'hud-timer', 'hud-progress', 'hud-progress-fill', 'hud-score', 'hud-mode-ico', 'hud-hint', 'hp-fill', 'hp-lag',
-      'hp-num', 'health', 'lowhp', 'damage-vignette', 'wpn-name', 'ammo-mag', 'ammo-res', 'ammo', 'nade-count', 'nade-type', 'nade-radial', 'flash-white', 'fire-mode', 'reload-bar',
+      'hp-num', 'health', 'lowhp', 'damage-vignette', 'wpn-name', 'ammo-mag', 'ammo-res', 'ammo', 'boss-bar', 'bb-name', 'bb-phase', 'bb-fill', 'bb-lag', 'nade-count', 'nade-type', 'nade-radial', 'flash-white', 'fire-mode', 'reload-bar',
       'reload-fill', 'crosshair', 'scope', 'interact', 'interact-label', 'interact-ring', 'interact-key', 'fps', 'center-msg', 'minimap', 'waypoints',
       'threat-dirs', 'threat-icons']) {
       DOM[id] = $(id);

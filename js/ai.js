@@ -124,7 +124,9 @@ export class Agent {
     this.maxHealth = Math.round((o.health ?? this.diff.health) * (A ? A.healthMul : 1));
     this.health = this.maxHealth;
     this.radius = A && A.radius ? A.radius : 0.34;
-    this.height = 1.8 * (A && A.scale ? A.scale : 1);
+    const scale = o.scale ?? (A && A.scale ? A.scale : 1);
+    this.height = 1.8 * scale;
+    this.boss = o.boss || null;                       // act boss id (finale.js): bigger, own colours, amber command band
     this.armor = A && A.armor ? A.armor : 0;            // combat.damage: body-hit multiplier
     this.speedMul = A && A.speedMul ? A.speedMul : 1;
     this.hasHead = true;
@@ -134,16 +136,17 @@ export class Agent {
     this.role = o.role || 'rifleman';
     this.roleFixed = !!o.role;
 
-    const tint = A && A.tint ? A.tint : o.tint || null;
-    const tintKey = A && A.tint ? `arch:${this.arch}` : o.tintKey || this.team;
+    const tint = o.bossTint || (A && A.tint ? A.tint : o.tint || null);
+    const tintKey = o.bossTint ? `boss:${this.boss}` : A && A.tint ? `arch:${this.arch}` : o.tintKey || this.team;
     this.character = new Character(o.charKey || 'soldier_ccby', { team: this.team, tint, tintKey });
     this.character.root.position.copy(this.pos);
-    if (A && A.scale) this.character.root.scale.setScalar(A.scale);
+    if (scale !== 1) this.character.root.scale.setScalar(scale);
     (engine.levelRoot || engine.scene).add(this.character.root);
     this.ws = new WeaponState(o.weapon || 'ar_q1', o.upgrades || {});
     this.ws.reserve = 1e6;
     this.character.attachWeapon(this.ws.def.model, this.ws.def.cls, {});
     this.kit = this.arch ? this.character.addKit(this.arch) : {};
+    if (this.boss) Object.assign(this.kit, this.character.addKit('boss'));
     // archetype state
     this.rushPhase = ''; this.rushT = 0; this.rushCd = randRange(1.5, 3.5); this.zigT = 0; this.zigSide = 1;
     this.lzPhase = 'idle'; this.lzT = 0; this.lzCd = 0; this.laser = this.arch === 'laser' ? fx.laser(this) : null;

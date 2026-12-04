@@ -65,6 +65,9 @@ export const ACHIEVEMENTS = [
   { id: 'hold_15', name: 'The Last Stand', desc: 'Survive 15 Hold Out waves', value: st('holdoutWave'), goal: 15, coins: 1000 },
   { id: 'daily_1', name: 'Daily Grind', desc: 'Win a daily challenge', value: st('challenges'), goal: 1, coins: 150 },
   { id: 'daily_7', name: 'On Call', desc: 'Win 7 daily challenges', value: st('challenges'), goal: 7, coins: 600 },
+  { id: 'boss_1', name: 'Giant Killer', desc: 'Defeat an act boss', value: st('bossKills'), goal: 1, coins: 250 },
+  { id: 'boss_4', name: 'Cell Broken', desc: 'Defeat all four act bosses', value: (d) => Object.keys(d.bosses || {}).length, goal: 4, coins: 1000 },
+  { id: 'exfil_3', name: 'Wheels Up', desc: 'Make 3 timed extractions', value: st('extractions'), goal: 3, coins: 300 },
   { id: 'mastery', name: 'Weapon Master', desc: 'Get 150 kills with one weapon', value: masteryTop, goal: 150, coins: 400 },
 ];
 

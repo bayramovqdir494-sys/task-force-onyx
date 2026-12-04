@@ -28,11 +28,13 @@ import { MAPS, getOp, nextOp, quickPlayDef, starsFor, starGoals, ENEMY_WEAPONS, 
   DIFFICULTIES, opUnlocked, archetypeMix, ARCH_WEAPONS, ARCH_AT, hasGoal, dailyChallengeDef, campaignCleared, placeProp } from './levels.js';
 import { hooks } from './hooks.js';
 import { createMode, MODE_INFO } from './modes.js';
+import { createFinale, BOSSES } from './finale.js';
 import { save } from './save.js';
 import { meta } from './meta.js';
 import { shop } from './shop.js';
 
 const COUNTDOWN = 3;
+const BOSS_COINS = 300, EXFIL_COINS = 150;
 const ALARM_SEC = 2.5;              // 'noalarm' goal: a hostile that keeps eyes on you this long raises the alarm
 const END_DELAY = 2.2;              // seconds between the decisive moment and the result screen
 
@@ -117,12 +119,13 @@ export const game = {
       messages: [],
       archPool: def.mode === 'holdout' ? [] : archetypeMix(def),     // hold out picks archetypes per wave
       // secondary objectives / extras: intel case, alarm, power-weapon pickups, supply drops, extra HUD markers
-      intel: false, alarm: false, pickups: [], extraMarkers: [], markers: [],
+      intel: false, alarm: false, pickups: [], extraMarkers: [], markers: [], finale: null,
       // juice state: multi-kill chain, kills without taking damage, final-kill slow motion
       lastKillT: -99, chain: 0, cleanKills: 0, slowT: 0, timeScale: 1,
       spawnGroup: (spec, team = 'viper') => this._spawnGroup(spec, team),
       message: (text, bad = false) => events.emit('hud:message', { text, bad }),
       supplyDrop: (pos) => this._supplyDrop(pos),
+      placePickup: (id, pos) => this._placePickup(id, pos),
       objectiveDone: (kind) => { s.stats.objectives++; meta.track('objective', { kind }); events.emit('game:reward', { text: 'OBJECTIVE', coins: TUNING.coins.objective, kind: 'objective' }); },
     };
     this.session = s;
@@ -142,6 +145,7 @@ export const game = {
     for (let i = 0; i < (def.allies || 0); i++) this._spawnAlly(i);
     for (const q of aiSystem.squads) q.assignRoles();
     s.mode = createMode(def, s);
+    s.finale = createFinale(def, s);       // act boss / timed extraction after the objective
     s.mode.start();
     if (hasGoal(def, 'intel')) this._placeIntel();
     for (const id of def.pickups || []) if (def.mode !== 'holdout') this._placePickup(id, this._pickupSpot());
@@ -201,6 +205,12 @@ export const game = {
           order = { type: 'defend', pos: site, radius: 7 };
           break;
         }
+        case 'point': {        // finale: boss, escorts, helicopter drops (spec.pos, spec.spread)
+          pos = world.randomNavPoint(spec.pos, spec.spread ?? 1.5, s.rng) || spec.pos.clone();
+          if (spec.hunt && s.player) order = { type: 'hunt', target: s.player };
+          else order = { type: 'guard', pos: pos.clone(), yaw: spec.yaw || 0, radius: 2 };
+          break;
+        }
         case 'flag': {
           const f = P.flags.viper;
           pos = world.randomNavPoint(f, 6, s.rng) || f.clone();
@@ -234,6 +244,7 @@ export const game = {
       const a = aiSystem.spawn({
         team, pos, yaw, difficulty: diff, weapon: WEAPONS[weapon] ? weapon : 'ar_q1', role, arch,
         charKey: look[0], tint: look[1], tintKey: `${def.map}:${look[0]}:${look[1] ? look[1].color : 0}`, squad: team,
+        ...(spec.extra || {}),
       });
       if (order) a.setOrder(order);
       out.push(a);
@@ -379,8 +390,9 @@ export const game = {
       }
     } else if (this.state === 'playing') {
       s.time += dt;
-      m.update(dt);
-      if (!s.alarm && hasGoal(s.def, 'noalarm')) this._alarmTick(dt);
+      const fin = s.finale && s.finale.active;
+      if (fin) s.finale.update(dt); else m.update(dt);
+      if (!fin && !s.alarm && hasGoal(s.def, 'noalarm')) this._alarmTick(dt);
       for (const p of s.pickups) if (p.model) p.model.rotation.y += dt * 0.8;
     } else if (this.state === 'ended') {
       s.endT += rdt;
@@ -393,7 +405,7 @@ export const game = {
       }
     }
     pl.update(dt);
-    aiSystem.update(dt, { visibility: s.env.visibility ?? 1, allowHunt: !!m.allowHunt, huntAfter: 25 });
+    aiSystem.update(dt, { visibility: s.env.visibility ?? 1, allowHunt: !!(s.finale && s.finale.active ? s.finale.allowHunt : m.allowHunt), huntAfter: 25 });
     grenades.update(dt);
     world.update(dt);
     combat.update(dt);
@@ -428,9 +440,10 @@ export const game = {
     const pl = s.player, st = s.stats;
     if (e.victim === pl) {
       st.deaths++; st.streak = 0;
-      s.mode.onPlayerDeath();
+      if (s.finale && s.finale.active) s.finale.onPlayerDeath(); else s.mode.onPlayerDeath();
       return;
     }
+    if (e.victim.bossPart) return;
     if (e.victim.kind === 'object') {
       if (e.killer === pl) { st.barrels++; meta.track('barrel', {}); }
       return;
@@ -447,6 +460,8 @@ export const game = {
       if (e.headshot) { coins += TUNING.coins.headshot; text = 'HEADSHOT'; }
       if (grenade) text = 'GRENADE KILL';
       if (e.weapon === 'barrel') text = 'EXPLOSIVE KILL';
+      if (e.weapon === 'c4') text = 'C4 KILL';
+      if (e.victim.boss) { text = 'BOSS ELIMINATED'; coins += BOSS_COINS; st.bosses = (st.bosses || 0) + 1; }
       if (w && w.pickupOnly) { text = 'LAUNCHER KILL'; save.data.stats.launcherKills = (save.data.stats.launcherKills || 0) + 1; }
       // weapon mastery (camos in the Armory)
       if (w && inArmory(w)) {
@@ -520,6 +535,8 @@ export const game = {
       const paid = meta.completeChallenge(def.day, def.reward || 0);
       if (paid) parts.push({ label: 'Daily challenge', coins: paid });
     }
+    if (st.bosses) parts.push({ label: 'Act boss', coins: BOSS_COINS });
+    if (s.finale && s.finale.extracted) parts.push({ label: 'Extraction', coins: EXFIL_COINS });
     if (holdout && stars) parts.push({ label: `Hold Out stars x${stars}`, coins: stars * TUNING.coins.star });
     if (lr.newStars) parts.push({ label: `New stars x${lr.newStars}`, coins: lr.newStars * TUNING.coins.star });
     const coins = parts.reduce((a, p) => a + p.coins, 0);
@@ -542,6 +559,7 @@ export const game = {
     const next = campaign && won ? nextOp(def.id) : null;
     s.summary = {
       won, reason: m.reason, def, mode: MODE_INFO[def.mode], time: s.time, stars: won || holdout ? stars : 0, got, goals: starGoals(def),
+      boss: def.boss && BOSSES[def.boss] ? BOSSES[def.boss].name : null, bossDown: !!st.bosses, extracted: !!(s.finale && s.finale.extracted),
       waves, best, achievements: achievements.map((a) => a.name), intel: s.intel, alarm: s.alarm,
       newStars: lr.newStars, firstClear: lr.firstClear, coins, coinParts: parts, xp, score,
       rank: rankAfter, rankUp: rankAfter.level > rankBefore.level,
@@ -611,6 +629,7 @@ export const game = {
     h.countdown = this.state === 'countdown' ? Math.ceil(s.countdown) : 0;
     h.time = s.time;
     s.mode.hud(this._modeHud);
+    if (s.finale && s.finale.active) s.finale.hud(this._modeHud); else this._modeHud.boss = null;
     h.mode = this._modeHud;
     h.health = pl.health; h.maxHealth = pl.maxHealth; h.lowHp = pl.alive && pl.health / pl.maxHealth < 0.35; h.dead = !pl.alive;
     h.weaponId = ws ? ws.id : null; h.weaponName = ws ? ws.def.name : ''; h.weaponCls = ws ? ws.def.cls : '';
