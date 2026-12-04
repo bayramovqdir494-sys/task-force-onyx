@@ -10,8 +10,9 @@
 // game:end {summary} · game:reward {text, coins, kind} · hud:message {text, bad} · player:respawn
 // Per frame: input.update -> player -> mode -> AI -> grenades -> world -> combat -> fx -> camera -> audio -> input.endFrame.
 
+import * as THREE from 'three';
 import { CONFIG, TUNING } from './config.js';
-import { events, seededRandom, hashString } from './util.js';
+import { events, seededRandom, hashString, dayKey } from './util.js';
 import { engine, setEnvironment, setPaused } from './engine.js';
 import { assets } from './assets.js';
 import { input } from './input.js';
@@ -19,11 +20,12 @@ import { audio } from './audio.js';
 import { world } from './world.js';
 import { combat } from './combat.js';
 import { fx } from './fx.js';
-import { WEAPONS, grenades } from './weapons.js';
+import { WEAPONS, grenades, throwFx, inArmory } from './weapons.js';
+import { weaponModel } from './character.js';
 import { Player } from './player.js';
 import { aiSystem } from './ai.js';
 import { MAPS, getOp, nextOp, quickPlayDef, starsFor, starGoals, ENEMY_WEAPONS, ENEMY_LOOKS, ALLY_LOOK, ALLY_WEAPONS,
-  DIFFICULTIES, opUnlocked, archetypeMix, ARCH_WEAPONS, ARCH_AT } from './levels.js';
+  DIFFICULTIES, opUnlocked, archetypeMix, ARCH_WEAPONS, ARCH_AT, hasGoal, dailyChallengeDef, campaignCleared, placeProp } from './levels.js';
 import { hooks } from './hooks.js';
 import { createMode, MODE_INFO } from './modes.js';
 import { save } from './save.js';
@@ -31,6 +33,7 @@ import { meta } from './meta.js';
 import { shop } from './shop.js';
 
 const COUNTDOWN = 3;
+const ALARM_SEC = 2.5;              // 'noalarm' goal: a hostile that keeps eyes on you this long raises the alarm
 const END_DELAY = 2.2;              // seconds between the decisive moment and the result screen
 
 function freshStats() {
@@ -42,6 +45,7 @@ function freshStats() {
 export function resolveDef(d) {
   if (typeof d === 'string') {
     if (d.startsWith('qp:')) { const [, map, mode, diff, variant] = d.split(':'); return quickPlayDef(map, mode, diff, variant); }
+    if (d.startsWith('dc:')) return dailyChallengeDef(d.slice(3), campaignCleared(save.data.levels));
     return getOp(d);
   }
   return d;
@@ -52,7 +56,7 @@ export function requiredAssets(def, loadout) {
   const map = MAPS[def.map];
   const looks = ENEMY_LOOKS[def.map] || ENEMY_LOOKS.harbor;
   const weapons = new Set([loadout.primary, loadout.secondary]);
-  const pools = new Set([def.difficulty, 'sniper']);
+  const pools = new Set([def.difficulty, 'sniper', ...(def.pools || [])]);
   for (const g of [...(def.enemies || []), ...(def.waves || [])]) {
     if (Array.isArray(g.weapons)) g.weapons.forEach((w) => weapons.add(w)); else if (g.weapons) pools.add(g.weapons);
   }
@@ -64,9 +68,11 @@ export function requiredAssets(def, loadout) {
   }
   for (const w of [...weapons]) if (WEAPONS[w] && WEAPONS[w].model !== w) { weapons.delete(w); weapons.add(WEAPONS[w].model); }   // enemy-only guns reuse a model
   if (def.allies) ALLY_WEAPONS.forEach((w) => weapons.add(w));
+  for (const id of def.pickups || []) if (WEAPONS[id]) weapons.add(WEAPONS[id].model);
+  const extra = [...(def.pickups && def.pickups.length ? ['crate1'] : []), ...(hasGoal(def, 'intel') ? ['crate2'] : [])];
   const env = map.env(def.variant);
   return {
-    models: [...map.models, loadout.operator.charKey, ALLY_LOOK[0], ...looks.map((l) => l[0]), ...weapons].filter(Boolean),
+    models: [...new Set([...map.models, loadout.operator.charKey, ALLY_LOOK[0], ...looks.map((l) => l[0]), ...weapons, ...extra])].filter(Boolean),
     hdri: env.hdri ? [env.hdri] : [],
     textures: map.textures,
   };
@@ -90,6 +96,7 @@ export const game = {
     this.teardown();
     this.state = 'loading';
     const loadout = shop.loadout();
+    if (def.modifier === 'pistols') loadout.primary = null;          // daily challenge: sidearm only
     const req = requiredAssets(def, loadout);
     const { errors } = await assets.preload(req, (p, label) => onProgress(p * 0.9, label));
     if (errors && errors.length) console.warn('[game] some assets failed, stand-ins used:', errors);
@@ -108,11 +115,14 @@ export const game = {
       def, map, env: built.env, mode: null, player: null, time: 0, countdown: COUNTDOWN, endT: 0, ended: false, summary: null,
       stats: freshStats(), rng: seededRandom(hashString(def.id) ^ (Date.now() & 0xffff)), guardIdx: 0, routeIdx: 0, spawnIdx: 0,
       messages: [],
-      archPool: archetypeMix(def),
+      archPool: def.mode === 'holdout' ? [] : archetypeMix(def),     // hold out picks archetypes per wave
+      // secondary objectives / extras: intel case, alarm, power-weapon pickups, supply drops, extra HUD markers
+      intel: false, alarm: false, pickups: [], extraMarkers: [], markers: [],
       // juice state: multi-kill chain, kills without taking damage, final-kill slow motion
       lastKillT: -99, chain: 0, cleanKills: 0, slowT: 0, timeScale: 1,
       spawnGroup: (spec, team = 'viper') => this._spawnGroup(spec, team),
       message: (text, bad = false) => events.emit('hud:message', { text, bad }),
+      supplyDrop: (pos) => this._supplyDrop(pos),
       objectiveDone: (kind) => { s.stats.objectives++; meta.track('objective', { kind }); events.emit('game:reward', { text: 'OBJECTIVE', coins: TUNING.coins.objective, kind: 'objective' }); },
     };
     this.session = s;
@@ -122,6 +132,7 @@ export const game = {
       pos: sp, yaw: world.points.playerYaw || 0, charKey: loadout.operator.charKey, tint: loadout.operator.tint,
       loadout: { primary: loadout.primary, secondary: loadout.secondary }, upgrades: loadout.upgrades, skins: loadout.skins,
       aimAssist: save.setting('aimAssist') !== false, autoFire: !!save.setting('autoFire') && input.isTouch,
+      noRegen: def.modifier === 'hardcore',
     });
     aiSystem.setPlayer(s.player);
     aiSystem.attackCap = TUNING.attackTokens[def.difficulty] || 3;
@@ -132,6 +143,8 @@ export const game = {
     for (const q of aiSystem.squads) q.assignRoles();
     s.mode = createMode(def, s);
     s.mode.start();
+    if (hasGoal(def, 'intel')) this._placeIntel();
+    for (const id of def.pickups || []) if (def.mode !== 'holdout') this._placePickup(id, this._pickupSpot());
     aiSystem.active = false;
     onProgress(0.97, 'Compiling shaders');
     s.player.cameraUpdate(0);
@@ -228,6 +241,100 @@ export const game = {
     return out;
   },
 
+  // ------------------------------------------------------------------ intel case, pickups, supply drops
+  /** Intel case near the guard post farthest from the player's start (hold the action button to take it). */
+  _placeIntel() {
+    const s = this.session, P = world.points, start = P.spawn_onyx[0];
+    let best = null, bd = -1;
+    for (const g of P.guards) { const d = g.pos.distanceTo(start); if (d > bd) { bd = d; best = g; } }
+    if (!best) return;
+    const pos = world.randomNavPoint(best.pos, 2.5, s.rng) || best.pos.clone();
+    const r = placeProp('crate2', pos.x, pos.z, 0, { dynamic: true, collide: false, scale: 2.4 });
+    const marker = { pos, icon: 'i-info', label: 'INTEL', team: 'onyx' };
+    s.extraMarkers.push(marker);
+    s.player.addInteractable({
+      label: 'Hold to take the intel', duration: 1.2, pos, range: 1.8,
+      onDone: (pl = s.player) => {
+        s.intel = true;
+        if (r.object) r.object.visible = false;
+        s.extraMarkers.splice(s.extraMarkers.indexOf(marker), 1);
+        pl.removeInteractable(this._intelIt);
+        save.stat('intel', 1);
+        audio.play('pickup');
+        events.emit('game:reward', { text: 'INTEL RECOVERED', coins: TUNING.coins.objective, xp: TUNING.xp.objective, kind: 'objective' });
+        save.addCoins(TUNING.coins.objective);
+        s.message('Intel recovered');
+      },
+    });
+    this._intelIt = s.player.interactables[s.player.interactables.length - 1];
+  },
+  /** A nav point a third of the way from the player's start toward the enemy side (power weapons wait before the big fight). */
+  _pickupSpot() {
+    const s = this.session, P = world.points, a = P.spawn_onyx[0], b = P.spawn_viper[0];
+    const p = new THREE.Vector3(a.x + (b.x - a.x) * 0.32, 0, a.z + (b.z - a.z) * 0.32);
+    return world.randomNavPoint(p, 4, s.rng) || p;
+  },
+  /** A weapon crate with a power weapon on top: hold the action button to take it. */
+  _placePickup(id, pos) {
+    const s = this.session, def = WEAPONS[id];
+    if (!def || !s) return null;
+    const crate = placeProp('crate1', pos.x, pos.z, 0);
+    const h = crate && crate.object ? 0.95 : 0.5;
+    const wm = weaponModel(def.model, def.holdCls || def.cls, def.tint ? { tint: def.tint, tintKey: id } : {});
+    if (wm) {
+      wm.root.position.set(pos.x, h + 0.06, pos.z);
+      wm.root.rotation.set(0, 0.6, Math.PI / 2);
+      (engine.levelRoot || engine.scene).add(wm.root);
+    }
+    const marker = { pos: new THREE.Vector3(pos.x, 0, pos.z), icon: 'i-bullet', label: def.name.toUpperCase(), team: 'onyx' };
+    const p = { id, pos: marker.pos, model: wm && wm.root, marker, it: null };
+    s.extraMarkers.push(marker);
+    p.it = s.player.addInteractable({
+      label: `Hold to take the ${def.name}`, duration: 0.4, pos: marker.pos, range: 1.9,
+      onDone: (pl = s.player) => {
+        pl.givePower(id);
+        audio.play('pickup');
+        s.message(`${def.name} - ${def.mag} rounds`);
+        this._removePickup(p);
+      },
+    });
+    s.pickups.push(p);
+    return p;
+  },
+  _removePickup(p) {
+    const s = this.session;
+    if (!s) return;
+    if (p.model) p.model.removeFromParent();
+    const i = s.extraMarkers.indexOf(p.marker); if (i >= 0) s.extraMarkers.splice(i, 1);
+    s.player.removeInteractable(p.it);
+    const k = s.pickups.indexOf(p); if (k >= 0) s.pickups.splice(k, 1);
+  },
+  /** Hold Out supply drop: resupply crate (ammo, health, a frag) and a launcher. */
+  _supplyDrop(at) {
+    const s = this.session, P = world.points;
+    const pos = world.randomNavPoint(at, 3, s.rng) || at.clone();
+    const marker = { pos, icon: 'i-gift', label: 'SUPPLY', team: 'onyx' };
+    s.extraMarkers.push(marker);
+    const crate = placeProp('crate1', pos.x, pos.z, 1, { dynamic: true, collide: false });
+    const it = s.player.addInteractable({
+      label: 'Hold to resupply', duration: 0.8, pos, range: 1.9,
+      onDone: (pl = s.player) => {
+        pl.addAmmo(6);
+        for (const w of pl.weapons) if (!w.def.pickupOnly) w.reserve = Math.max(w.reserve, w.stats.reserve);
+        pl.health = pl.maxHealth;
+        pl.nades.frag = Math.min(4, pl.nades.frag + 1); pl.nades.flash = Math.min(3, pl.nades.flash + 1);
+        audio.play('pickup');
+        s.message('Resupplied: ammo, health, grenades');
+        if (crate && crate.object) crate.object.visible = false;
+        const i = s.extraMarkers.indexOf(marker); if (i >= 0) s.extraMarkers.splice(i, 1);
+        pl.removeInteractable(it);
+      },
+    });
+    const old = s.pickups.find((x) => x.id === 'launcher');
+    if (old) this._removePickup(old);
+    this._placePickup('launcher', world.randomNavPoint(at, 4, s.rng) || P.spawn_onyx[1] || at);
+  },
+
   _spawnAlly(i) {
     const s = this.session, P = world.points;
     const sp = P.spawn_onyx[(i + 1) % P.spawn_onyx.length];
@@ -273,6 +380,8 @@ export const game = {
     } else if (this.state === 'playing') {
       s.time += dt;
       m.update(dt);
+      if (!s.alarm && hasGoal(s.def, 'noalarm')) this._alarmTick(dt);
+      for (const p of s.pickups) if (p.model) p.model.rotation.y += dt * 0.8;
     } else if (this.state === 'ended') {
       s.endT += rdt;
       if (s.endT > 0.6) aiSystem.active = false;
@@ -295,6 +404,21 @@ export const game = {
     if (this.state === 'playing' && m.result) this._finish();
     else if (this.state === 'playing' && input.pressed('pause')) this.pause();     // Esc / P / gamepad Start
     input.endFrame();
+  },
+
+  /** 'noalarm' goal: any hostile with eyes on the player for ALARM_SEC raises the alarm (star only - no gameplay change). */
+  _alarmTick(dt) {
+    const s = this.session, pl = s.player;
+    for (const a of aiSystem.agents) {
+      if (!a.alive || a.team !== 'viper') continue;
+      if (a.targetVisible && a.target === pl) a._spotT = (a._spotT || 0) + dt; else a._spotT = 0;
+      if (a._spotT >= ALARM_SEC) {
+        s.alarm = true;
+        s.message('Alarm raised', true);
+        audio.play('alarm', { volume: 0.45 });
+        return;
+      }
+    }
   },
 
   // ------------------------------------------------------------------ events from combat
@@ -323,6 +447,13 @@ export const game = {
       if (e.headshot) { coins += TUNING.coins.headshot; text = 'HEADSHOT'; }
       if (grenade) text = 'GRENADE KILL';
       if (e.weapon === 'barrel') text = 'EXPLOSIVE KILL';
+      if (w && w.pickupOnly) { text = 'LAUNCHER KILL'; save.data.stats.launcherKills = (save.data.stats.launcherKills || 0) + 1; }
+      // weapon mastery (camos in the Armory)
+      if (w && inArmory(w)) {
+        const mk = save.data.mastery[w.id] || (save.data.mastery[w.id] = { k: 0, h: 0 });
+        mk.k++; if (e.headshot) mk.h++;
+        if (mk.k === 50 || mk.k === 150 || mk.k === 300) s.message(`${w.name}: mastery camo available`);
+      }
       const xp = TUNING.xp.kill + (e.headshot ? TUNING.xp.headshot : 0);
       events.emit('game:reward', { text, coins, xp, kind: e.headshot ? 'head' : 'kill' });
       // multi-kill chain and kills without taking damage (text callouts only)
@@ -359,18 +490,37 @@ export const game = {
     if (won && s.time - s.lastKillT < 0.6) { s.slowT = TUNING.juice.slowmoSec; audio.muffle(true); }   // the final kill plays out in slow motion
     const st = s.stats;
     st.shots = pl.stats.shots; st.hits = pl.stats.hits;
-    const r = { won, time: s.time, health: pl.alive ? pl.health : 0, maxHealth: pl.maxHealth, deaths: st.deaths };
+    const holdout = def.mode === 'holdout';
+    const waves = holdout ? m.cleared : 0;
+    const r = { won, time: s.time, health: pl.alive ? pl.health : 0, maxHealth: pl.maxHealth, deaths: st.deaths,
+      kills: st.kills, headshots: st.headshots, intel: s.intel, alarm: s.alarm, alliesLost: st.alliesLost, wave: waves };
     const { stars, got } = starsFor(def, r);
     const campaign = def.kind === 'campaign';
     let lr = { firstClear: false, newStars: 0, prevStars: 0 };
-    if (campaign) lr = save.levelResult(def.id, { won, stars, time: s.time });
+    if (campaign) lr = save.levelResult(def.id, { won, stars, time: s.time, got });
+    // hold out: best run per map
+    let best = null;
+    if (holdout) {
+      const hs = save.data.holdout[def.map] || (save.data.holdout[def.map] = { wave: 0, score: 0 });
+      best = { wave: hs.wave, newBest: waves > hs.wave };
+      hs.wave = Math.max(hs.wave, waves);
+      if (waves > (save.data.stats.holdoutWave || 0)) save.data.stats.holdoutWave = waves;
+    }
+    if (won && st.deaths === 0) save.stat('flawless', 1);
     const di = Math.max(0, DIFFICULTIES.indexOf(def.difficulty));
     const parts = [];
     if (st.kills) parts.push({ label: `Eliminations x${st.kills}`, coins: st.kills * TUNING.coins.kill });
     if (st.headshots) parts.push({ label: `Headshots x${st.headshots}`, coins: st.headshots * TUNING.coins.headshot });
     if (st.objectives) parts.push({ label: `Objectives x${st.objectives}`, coins: st.objectives * TUNING.coins.objective });
-    if (won) parts.push({ label: 'Operation complete', coins: TUNING.coins.win[di] });
+    if (holdout) { if (waves) parts.push({ label: `Waves held x${waves}`, coins: waves * 25 }); }
+    else if (won) parts.push({ label: 'Operation complete', coins: TUNING.coins.win[di] });
     else parts.push({ label: 'Field pay', coins: TUNING.coins.lose });
+    // daily challenge: once per day
+    if (won && def.kind === 'challenge') {
+      const paid = meta.completeChallenge(def.day, def.reward || 0);
+      if (paid) parts.push({ label: 'Daily challenge', coins: paid });
+    }
+    if (holdout && stars) parts.push({ label: `Hold Out stars x${stars}`, coins: stars * TUNING.coins.star });
     if (lr.newStars) parts.push({ label: `New stars x${lr.newStars}`, coins: lr.newStars * TUNING.coins.star });
     const coins = parts.reduce((a, p) => a + p.coins, 0);
     const xp = st.kills * TUNING.xp.kill + st.headshots * TUNING.xp.headshot + st.objectives * TUNING.xp.objective + (won ? TUNING.xp.win : 0);
@@ -386,9 +536,13 @@ export const game = {
     save.flush();
     const score = Math.round(st.kills * 100 + st.headshots * 50 + st.objectives * 250 +
       (won ? 1000 + stars * 500 + Math.max(0, def.par - s.time) * 5 : 0) * (1 + di * 0.25));
+    if (holdout) { const hs = save.data.holdout[def.map]; best.score = hs.score; hs.score = Math.max(hs.score, score); best.newScore = score > best.score; }
+    const achievements = meta.checkAchievements();
+    save.flush();
     const next = campaign && won ? nextOp(def.id) : null;
     s.summary = {
-      won, reason: m.reason, def, mode: MODE_INFO[def.mode], time: s.time, stars: won ? stars : 0, got, goals: starGoals(def),
+      won, reason: m.reason, def, mode: MODE_INFO[def.mode], time: s.time, stars: won || holdout ? stars : 0, got, goals: starGoals(def),
+      waves, best, achievements: achievements.map((a) => a.name), intel: s.intel, alarm: s.alarm,
       newStars: lr.newStars, firstClear: lr.firstClear, coins, coinParts: parts, xp, score,
       rank: rankAfter, rankUp: rankAfter.level > rankBefore.level,
       stats: { ...st, accuracy: st.shots ? st.hits / st.shots : 0 },
@@ -463,6 +617,9 @@ export const game = {
     h.ammo = ws ? ws.ammo : 0; h.mag = ws ? ws.stats.mag : 0; h.reserve = ws ? ws.reserve : 0; h.auto = ws ? ws.def.auto : false;
     h.reloading = !!(ws && ws.reloading); h.reloadProgress = ws ? ws.reloadProgress : 0;
     h.grenades = pl.grenades;
+    h.nadeType = pl.nadeType; h.nades = pl.nades; h.radial = pl.radial; h.flash = Math.min(1, pl.flashT / 1.5);
+    // objective markers + intel / pickups / supply
+    if (s.extraMarkers.length) { s.markers.length = 0; s.markers.push(...this._modeHud.markers, ...s.extraMarkers); this._modeHud.markers = s.markers; }
     h.scoped = pl.scoped;
     h.crosshairHidden = pl.scoped || !pl.alive || pl.sprintT > 0.5 || pl.switchT > 0;
     h.crosshairEnemy = !!pl.enemyUnderCrosshair;
@@ -474,6 +631,33 @@ export const game = {
     h.carrying = !!pl.carrying;
     return h;
   },
+};
+
+// flashbang + smoke detonations (weapons.js calls these)
+const _fv = new THREE.Vector3();
+throwFx.flash = (pos, owner) => {
+  fx.flashPop(pos);
+  audio.play3D('flashbang', pos, { range: 90, volume: 1 });
+  combat.noise(pos, 60, owner);
+  const n = aiSystem.flashbang(pos, owner);
+  const s = game.session;
+  if (s && owner === s.player && n) { save.stat('blinds', n); s.message(n > 1 ? `${n} hostiles blinded` : 'Hostile blinded'); }
+  // the player: close, in the open and looking at it -> white-out
+  const pl = s && s.player;
+  if (pl && pl.alive) {
+    pl.eyePos(_fv);
+    const d = _fv.distanceTo(pos);
+    if (d < 13 && !world.blocked(pos.x, pos.y + 0.3, pos.z, _fv.x, _fv.y, _fv.z)) {
+      const ang = Math.abs(Math.atan2(pos.x - pl.pos.x, pos.z - pl.pos.z) - pl.yaw);
+      const facing = Math.cos(ang) > 0.2 ? 1 : 0.35;
+      const amount = Math.min(1, (1 - d / 13) * 1.5) * facing;
+      if (amount > 0.12) { pl.flashed(amount); audio.play('ring', { volume: amount }); }
+    }
+  }
+};
+throwFx.smoke = (pos) => {
+  aiSystem.addSmoke(pos, 11);
+  audio.play3D('smoke_pop', pos, { range: 30, volume: 0.9 });
 };
 
 events.on('actor:killed', (e) => game._onKilled(e));

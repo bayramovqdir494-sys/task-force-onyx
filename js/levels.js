@@ -11,6 +11,7 @@ import { TUNING } from './config.js';
 import { world } from './world.js';
 import { assets } from './assets.js';
 import { engine } from './engine.js';
+import { seededRandom, hashString } from './util.js';
 
 const V = (x, z) => new THREE.Vector3(x, 0, z);
 const Q = Math.PI / 2;
@@ -362,7 +363,7 @@ const QP_MIX = { easy: ['rusher'], normal: ['heavy', 'rusher', 'grenadier'], har
 /** The archetypes mixed into an operation (def.mix overrides). */
 export function archetypeMix(def) {
   if (Array.isArray(def.mix)) return def.mix.slice();
-  if (def.kind === 'campaign') return (OP_MIX[def.id] || []).slice();
+  if (def.kind === 'campaign' || def.baseOp) return (OP_MIX[def.baseOp || def.id] || []).slice();
   return (QP_MIX[def.difficulty] || QP_MIX.normal).slice();
 }
 
@@ -376,40 +377,40 @@ export const ALLY_WEAPONS = ['ar_q3', 'smg_west', 'ar_west'];
  */
 const G = (n, at, extra = {}) => ({ n, at, ...extra });
 export const CAMPAIGN = [
-  { id: 'op01', name: 'Cold Open', map: 'harbor', variant: 'day', mode: 'elimination', difficulty: 'easy', time: 240, par: 150, hints: true,
+  { id: 'op01', goals: ['intel', 'par'], name: 'Cold Open', map: 'harbor', variant: 'day', mode: 'elimination', difficulty: 'easy', time: 240, par: 150, hints: true,
     brief: 'A VIPER cell is moving weapons through the container port. Clear the yard. Use the containers for cover and check your corners.',
     enemies: [G(3, 'guard'), G(2, 'patrol', { route: 'center' }), G(1, 'patrol', { route: 'east' })] },
-  { id: 'op02', name: 'Dockside Sweep', map: 'harbor', variant: 'day', mode: 'elimination', difficulty: 'normal', time: 240, par: 165,
+  { id: 'op02', goals: ['intel', 'headshots'], name: 'Dockside Sweep', map: 'harbor', variant: 'day', mode: 'elimination', difficulty: 'normal', time: 240, par: 165,
     brief: 'The cell called for help. Push north through the stacks and take out everyone, including the reinforcements on their way.',
     enemies: [G(3, 'guard'), G(3, 'patrol'), G(2, 'spawn')], waves: [G(3, 'spawn')] },
-  { id: 'op03', name: 'Live Wire', map: 'harbor', variant: 'night', mode: 'defuse', difficulty: 'normal', time: 150, par: 95, site: 'B',
+  { id: 'op03', goals: ['par', 'noalarm'], name: 'Live Wire', map: 'harbor', variant: 'night', mode: 'defuse', difficulty: 'normal', time: 150, par: 95, site: 'B',
     brief: 'A charge is armed under the cranes at site B. Reach it and defuse it before the timer runs out. Its guards will not let you through easily.',
     enemies: [G(3, 'site'), G(2, 'guard'), G(3, 'patrol')] },
-  { id: 'op04', name: 'Sand Trap', map: 'outpost', variant: 'dusk', mode: 'elimination', difficulty: 'normal', time: 240, par: 170,
+  { id: 'op04', goals: ['intel', 'health'], name: 'Sand Trap', map: 'outpost', variant: 'dusk', mode: 'elimination', difficulty: 'normal', time: 240, par: 170,
     brief: 'The outpost is the cell\'s staging base. A marksman covers the approach. Clear the compound before nightfall.',
     enemies: [G(3, 'guard'), G(3, 'patrol'), G(1, 'guard', { weapons: 'sniper', role: 'sniper' }), G(2, 'spawn')] },
-  { id: 'op05', name: 'Fuel Line', map: 'outpost', variant: 'dusk', mode: 'demolition', difficulty: 'normal', time: 210, par: 130, site: 'A', fuse: 40,
+  { id: 'op05', goals: ['par', 'intel'], pickups: ['launcher'], name: 'Fuel Line', map: 'outpost', variant: 'dusk', mode: 'demolition', difficulty: 'normal', time: 210, par: 130, site: 'A', fuse: 40,
     brief: 'Destroy the fuel depot. Plant the charge at site A, then hold the area until it blows - they will try to defuse it.',
     enemies: [G(3, 'site'), G(3, 'guard'), G(3, 'patrol')] },
-  { id: 'op06', name: 'Black Flag', map: 'outpost', variant: 'dusk', mode: 'ctf', difficulty: 'normal', time: 300, par: 210, captures: 2, allies: 1,
+  { id: 'op06', goals: ['allies', 'nodown'], name: 'Black Flag', map: 'outpost', variant: 'dusk', mode: 'ctf', difficulty: 'normal', time: 300, par: 210, captures: 2, allies: 1,
     brief: 'Their command banner is in the compound. Take it home twice. Protect your own - they will come for it.',
     enemies: [G(4, 'flag'), G(2, 'patrol'), G(2, 'spawn')] },
-  { id: 'op07', name: 'Ghost Gate', map: 'blacksite', variant: 'night', mode: 'elimination', difficulty: 'hard', time: 270, par: 190,
+  { id: 'op07', goals: ['headshots', 'intel'], pickups: ['launcher'], name: 'Ghost Gate', map: 'blacksite', variant: 'night', mode: 'elimination', difficulty: 'hard', time: 270, par: 190,
     brief: 'The trail leads to a black site. Get through the checkpoint and the container maze, then clear the lab yard.',
     enemies: [G(4, 'guard'), G(3, 'patrol'), G(2, 'spawn'), G(1, 'guard', { weapons: 'sniper', role: 'sniper' })], waves: [G(3, 'spawn')] },
-  { id: 'op08', name: 'Dead Man\'s Switch', map: 'blacksite', variant: 'night', mode: 'defuse', difficulty: 'hard', time: 125, par: 80, site: 'A',
+  { id: 'op08', goals: ['par', 'noalarm'], name: 'Dead Man\'s Switch', map: 'blacksite', variant: 'night', mode: 'defuse', difficulty: 'hard', time: 125, par: 80, site: 'A',
     brief: 'They armed the lab to cover their tracks. Site A, two minutes. Move fast and do not stop to fight everyone.',
     enemies: [G(4, 'site'), G(3, 'guard'), G(3, 'patrol')] },
-  { id: 'op09', name: 'Night Shift', map: 'harbor', variant: 'night', mode: 'ctf', difficulty: 'hard', time: 300, par: 220, captures: 2, allies: 2,
+  { id: 'op09', goals: ['par', 'allies'], name: 'Night Shift', map: 'harbor', variant: 'night', mode: 'ctf', difficulty: 'hard', time: 300, par: 220, captures: 2, allies: 2,
     brief: 'Back to the port, under the floodlights. Two captures. Your team will cover the base - you make the run.',
     enemies: [G(4, 'flag'), G(3, 'patrol'), G(2, 'spawn')] },
-  { id: 'op10', name: 'Scorched Earth', map: 'outpost', variant: 'dusk', mode: 'demolition', difficulty: 'hard', time: 200, par: 125, site: 'B', fuse: 45,
+  { id: 'op10', goals: ['intel', 'headshots'], pickups: ['launcher'], name: 'Scorched Earth', map: 'outpost', variant: 'dusk', mode: 'demolition', difficulty: 'hard', time: 200, par: 125, site: 'B', fuse: 45,
     brief: 'Take down the comms post at site B so the cell goes dark. Plant, defend, survive.',
     enemies: [G(4, 'site'), G(3, 'guard'), G(3, 'patrol')] },
-  { id: 'op11', name: 'Iron Curtain', map: 'blacksite', variant: 'night', mode: 'ctf', difficulty: 'elite', time: 330, par: 240, captures: 2, allies: 2,
+  { id: 'op11', goals: ['nodown', 'allies'], name: 'Iron Curtain', map: 'blacksite', variant: 'night', mode: 'ctf', difficulty: 'elite', time: 330, par: 240, captures: 2, allies: 2,
     brief: 'Their elite team holds the lab. Steal their flag from behind the inner wall and bring it out - twice.',
     enemies: [G(4, 'flag'), G(3, 'patrol'), G(2, 'spawn')] },
-  { id: 'op12', name: 'Last Light', map: 'blacksite', variant: 'night', mode: 'elimination', difficulty: 'elite', time: 300, par: 220, allies: 1,
+  { id: 'op12', goals: ['intel', 'headshots'], pickups: ['launcher'], name: 'Last Light', map: 'blacksite', variant: 'night', mode: 'elimination', difficulty: 'elite', time: 300, par: 220, allies: 1,
     brief: 'The cell leadership is inside. This ends tonight. Everyone in the facility goes down.',
     enemies: [G(4, 'guard'), G(4, 'patrol'), G(3, 'spawn'), G(1, 'guard', { weapons: 'sniper', role: 'sniper' })], waves: [G(4, 'spawn')] },
 ].map((op, i) => ({ ...op, n: i + 1, kind: 'campaign' }));
@@ -438,6 +439,8 @@ export function quickPlayDef(mapId, mode, difficulty = 'normal', variant = null)
   const base = { id: `qp:${map.id}:${mode}:${difficulty}:${v}`, kind: 'quick', name: `${map.name} ${VARIANT_LABEL[v]}`,
     map: map.id, variant: v, mode, difficulty, brief: map.desc };
   switch (mode) {
+    case 'holdout': return { ...base, name: `Hold Out · ${map.name}`, time: 0, par: 0, brief: 'Hold the ONYX rally point. Waves get bigger and meaner. Every fifth wave brings a supply drop.',
+      enemies: [], mix: ['rusher', 'heavy', 'grenadier', 'laser'], pools: ['hard', 'elite'], pickups: ['launcher'] };
     case 'defuse': return { ...base, time: { easy: 160, normal: 150, hard: 130, elite: 115 }[difficulty] || 150, par: 95, site: 'B',
       enemies: [G(3, 'site'), G(2, 'guard'), G(3, 'patrol')] };
     case 'demolition': return { ...base, time: 210, par: 130, site: 'A', fuse: 40,
@@ -450,21 +453,69 @@ export function quickPlayDef(mapId, mode, difficulty = 'normal', variant = null)
 }
 
 // ------------------------------------------------------------------ stars
+/*
+ * ★ is always "complete the operation". ★★ and ★★★ are op-specific (def.goals), checked on the result:
+ *   par (time, or bomb time to spare) · health (finish >= 60 %) · nodown (never go down) · headshots (>= 50 % of kills, 3+ kills)
+ *   intel (recover the intel case) · noalarm (no hostile keeps eyes on you long enough to raise the alarm) · allies (no teammate lost)
+ * Hold-Out: survive 5 / 10 / 15 waves. Stars from different runs add up (save.levelResult merges them per goal).
+ */
+export const HOLDOUT_STARS = [5, 10, 15];
+function goalsOf(def) { return def.goals || ['par', def.mode === 'ctf' ? 'nodown' : 'health']; }
+function goalText(def, g) {
+  const m = Math.floor(def.par / 60), s = String(Math.round(def.par % 60)).padStart(2, '0');
+  switch (g) {
+    case 'par': return def.mode === 'defuse' ? `Defuse with ${Math.max(0, def.time - def.par)} s or more to spare` : `Finish within ${m}:${s}`;
+    case 'health': return `Finish with ${Math.round(TUNING.stars.hpRatio * 100)} % health or more`;
+    case 'nodown': return 'Never go down';
+    case 'headshots': return 'Half your kills or more are headshots';
+    case 'intel': return 'Recover the intel case';
+    case 'noalarm': return 'Finish without raising the alarm';
+    case 'allies': return 'Lose no teammates';
+    default: return g;
+  }
+}
+function goalMet(def, g, r) {
+  switch (g) {
+    case 'par': return r.time <= def.par + 1e-6;
+    case 'health': return (r.health / Math.max(1, r.maxHealth)) >= TUNING.stars.hpRatio - 1e-6;
+    case 'nodown': return (r.deaths || 0) === 0;
+    case 'headshots': return (r.kills || 0) >= 3 && (r.headshots || 0) >= (r.kills || 0) * 0.5;
+    case 'intel': return !!r.intel;
+    case 'noalarm': return !r.alarm;
+    case 'allies': return (r.alliesLost || 0) === 0;
+    default: return false;
+  }
+}
 /** The three star goals, for the briefing and the result screen. */
 export function starGoals(def) {
-  const m = Math.floor(def.par / 60), s = String(Math.round(def.par % 60)).padStart(2, '0');
-  return [
-    'Complete the operation',
-    def.mode === 'defuse' ? `Defuse with ${Math.max(0, def.time - def.par)} s or more to spare` : `Finish within ${m}:${s}`,
-    def.mode === 'ctf' ? 'Never go down' : `Finish with ${Math.round(TUNING.stars.hpRatio * 100)} % health or more`,
-  ];
+  if (def.mode === 'holdout') return HOLDOUT_STARS.map((n) => `Survive ${n} waves`);
+  return ['Complete the operation', ...goalsOf(def).map((g) => goalText(def, g))];
 }
-/** r: {won, time, health, maxHealth, deaths}. Returns {stars: 0..3, got: [bool, bool, bool]}. */
+/** r: {won, time, health, maxHealth, deaths, kills, headshots, intel, alarm, alliesLost, wave}. Returns {stars: 0..3, got: [bool, bool, bool]}. */
 export function starsFor(def, r) {
-  const got = [
-    !!r.won,
-    !!r.won && r.time <= def.par + 1e-6,
-    !!r.won && (def.mode === 'ctf' ? (r.deaths || 0) === 0 : (r.health / Math.max(1, r.maxHealth)) >= TUNING.stars.hpRatio - 1e-6),
-  ];
+  const got = def.mode === 'holdout' ? HOLDOUT_STARS.map((n) => (r.wave || 0) >= n)
+    : [!!r.won, ...goalsOf(def).map((g) => !!r.won && goalMet(def, g, r))];
   return { stars: got.filter(Boolean).length, got };
+}
+/** Does this op hide an intel case / track the alarm? */
+export const hasGoal = (def, g) => goalsOf(def).includes(g);
+
+// ------------------------------------------------------------------ daily challenge (date-seeded, no server)
+export const CHALLENGE_MODS = {
+  pistols: { label: 'Sidearms only', desc: 'Your primary stays in the locker.' },
+  elite: { label: 'Elite opposition', desc: 'Every hostile fights at Elite level.' },
+  night: { label: 'Night op', desc: 'The operation runs after dark.' },
+  hardcore: { label: 'Hardcore', desc: 'No health regeneration.' },
+};
+export const CHALLENGE_REWARD = 400;
+/** Today's challenge: a cleared campaign op with one modifier. day: 'YYYY-MM-DD'. */
+export function dailyChallengeDef(day, cleared) {
+  const rnd = seededRandom(hashString(`dc|${day}`));
+  const pool = CAMPAIGN.filter((op) => op.n <= Math.max(1, cleared));
+  const op = pool[Math.floor(rnd() * pool.length)];
+  const mods = Object.keys(CHALLENGE_MODS).filter((m) => m !== 'night' || (MAPS[op.map].variants.night && op.variant !== 'night'));
+  const mod = mods[Math.floor(rnd() * mods.length)];
+  return { ...op, id: `dc:${day}`, kind: 'challenge', baseOp: op.id, day, modifier: mod, hints: false, reward: CHALLENGE_REWARD,
+    difficulty: mod === 'elite' ? 'elite' : op.difficulty, variant: mod === 'night' ? 'night' : op.variant,
+    brief: `${CHALLENGE_MODS[mod].label}. ${CHALLENGE_MODS[mod].desc} ${op.brief}` };
 }

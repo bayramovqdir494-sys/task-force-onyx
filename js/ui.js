@@ -8,7 +8,7 @@
 
 import * as THREE from 'three';
 import { CONFIG, VERSION, QUALITY, QUALITY_CHOICES, IS_TOUCH, TEAMS } from './config.js';
-import { events, $, $$, el, tpl, setIcon, formatTime, formatNumber, msUntilMidnight, clamp, angleWrap } from './util.js';
+import { events, $, $$, el, tpl, setIcon, formatTime, formatNumber, msUntilMidnight, clamp, angleWrap, dayKey } from './util.js';
 import { engine, setQuality, setEnvironment } from './engine.js';
 import { assets } from './assets.js';
 import { input } from './input.js';
@@ -16,19 +16,19 @@ import { audio } from './audio.js';
 import { save } from './save.js';
 import { world } from './world.js';
 import { combat } from './combat.js';
-import { WEAPONS, CLASSES, grenades } from './weapons.js';
+import { WEAPONS, CLASSES, grenades, THROWABLES, inArmory } from './weapons.js';
 import { Character } from './character.js';
 import { aiSystem } from './ai.js';
-import { MAPS, CAMPAIGN, VARIANT_LABEL, DIFFICULTIES, QUICK_UNLOCK, campaignCleared, opUnlocked, quickPlayDef, starGoals } from './levels.js';
+import { MAPS, CAMPAIGN, VARIANT_LABEL, DIFFICULTIES, QUICK_UNLOCK, campaignCleared, opUnlocked, quickPlayDef, starGoals, dailyChallengeDef, CHALLENGE_MODS, HOLDOUT_STARS } from './levels.js';
 import { MODE_INFO } from './modes.js';
 import { game, resolveDef } from './game.js';
 import { meta, DAILY_REWARDS } from './meta.js';
-import { shop, SKINS, OPERATORS, UPGRADES } from './shop.js';
+import { shop, SKINS, OPERATORS, UPGRADES, masteryOf } from './shop.js';
 
 const pad2 = (n) => String(n).padStart(2, '0');
 const cap = (s) => String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1);
 const hhmmss = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${pad2(Math.floor(s / 3600))}:${pad2(Math.floor(s / 60) % 60)}:${pad2(s % 60)}`; };
-const FIRE_MODE = (def) => (def.auto ? 'Auto' : def.cls === 'shotgun' ? 'Pump' : def.cls === 'sniper' ? 'Bolt' : 'Semi');
+const FIRE_MODE = (def) => (def.projectile ? 'GL' : def.auto ? 'Auto' : def.cls === 'shotgun' ? 'Pump' : def.cls === 'sniper' ? 'Bolt' : 'Semi');
 const TIPS = [
   'Headshots deal more than double damage. Aim for the helmet.',
   'Aiming down sights tightens your spread and slows your step - and your footsteps get quieter.',
@@ -78,6 +78,8 @@ function enter(id) {
     case 'scr-quickplay': renderQuick(); break;
     case 'scr-shop': renderShop(); showcase.ensure(); break;
     case 'scr-missions': renderMissions(); break;
+    case 'scr-holdout': renderHoldout(); break;
+    case 'scr-records': renderRecords(); break;
     case 'scr-settings': renderSettings(); break;
     case 'scr-credits': renderCredits(); break;
     default: break;
@@ -274,6 +276,7 @@ function renderMenu() {
   const next = CAMPAIGN[Math.min(cleared, CAMPAIGN.length - 1)];
   $('menu-campaign-sub').textContent = cleared >= CAMPAIGN.length ? `All ${CAMPAIGN.length} operations cleared` : `Op ${pad2(next.n)} · ${next.name}`;
   $('qp-lock-ico').hidden = cleared >= QUICK_UNLOCK;
+  setIcon($('ho-ico'), cleared >= QUICK_UNLOCK ? 'i-mode-hold' : 'i-lock');
   $('ver').textContent = `v${VERSION}`;
   showcase.preview = null;
 }
@@ -342,6 +345,52 @@ function renderQuick() {
   $('qp-desc').textContent = `${MAPS[mapId].desc} ${MODE_INFO[QP_MODES[qp.mode]].desc}`;
 }
 
+// ================================================================== hold out
+const ho = { map: 0, diff: 1 };
+function renderHoldout() {
+  const redraw = () => renderHoldout();
+  seg($('ho-map'), QP_MAPS.map((m) => m[2]), ho.map, (i) => { ho.map = i; redraw(); });
+  seg($('ho-diff'), DIFFICULTIES.map(cap), ho.diff, (i) => { ho.diff = i; redraw(); });
+  const [mapId] = QP_MAPS[ho.map];
+  const b = (save.data.holdout || {})[mapId];
+  const best = $('ho-best');
+  best.replaceChildren();
+  best.append(document.createTextNode(`${MAPS[mapId].name} best: `));
+  best.append(el('b', '', b && b.wave ? `Wave ${b.wave}` : 'none'));
+  if (b && b.score) { best.append(document.createTextNode(' · score ')); best.append(el('b', '', formatNumber(b.score))); }
+  best.append(document.createTextNode(` · stars at waves ${HOLDOUT_STARS.join(' / ')}`));
+}
+
+// ================================================================== service record
+function renderRecords() {
+  const list = $('ach-list');
+  list.replaceChildren();
+  const all = meta.achievements();
+  for (const a of all) {
+    const e = el('div', `ach${a.done ? ' done' : ''}`);
+    const wrap = el('span');
+    wrap.innerHTML = `<svg class="ico" viewBox="0 0 24 24"><use href="#${a.done ? 'i-medal' : 'i-lock'}"/></svg>`;
+    const ico = wrap.firstElementChild;
+    const body = el('div', 'ach-body');
+    body.append(el('div', 'ach-name', a.name), el('div', 'ach-desc', a.desc));
+    if (!a.done) { const bar = el('div', 'mi-bar'); const i = el('i'); i.style.width = `${Math.round((a.value / a.goal) * 100)}%`; bar.append(i); body.append(bar); }
+    e.append(ico, body, el('span', 'ach-tag', a.done ? 'Earned' : `${formatNumber(a.value)} / ${formatNumber(a.goal)}`));
+    list.append(e);
+  }
+  $('ach-count').textContent = `${all.filter((a) => a.done).length} / ${all.length}`;
+  const st = save.data.stats, rs = $('rec-stats');
+  rs.replaceChildren();
+  rs.append(el('h3', '', 'Career'));
+  const acc = st.shots ? Math.round((st.hits / st.shots) * 100) : 0;
+  for (const [l, v] of [['Eliminations', st.kills || 0], ['Headshots', st.headshots || 0], ['Accuracy', `${acc}%`], ['Wins', st.wins || 0],
+    ['Campaign stars', `${save.totalStars()} / ${CAMPAIGN.length * 3}`], ['Best Hold Out wave', st.holdoutWave || 0], ['Hostiles blinded', st.blinds || 0],
+    ['Daily challenges', st.challenges || 0], ['Time in the field', formatTime(st.playSec || 0)]]) {
+    const r = el('div', 'rs-row', l);
+    r.append(el('b', '', String(typeof v === 'number' ? formatNumber(v) : v)));
+    rs.append(r);
+  }
+}
+
 // ================================================================== briefing -> operation
 let pendingStart = null;
 /** opts.auto: no Start button - the op begins as soon as it is loaded (first-launch hot drop, auto-continue). */
@@ -355,8 +404,8 @@ async function startOperation(defOrId, opts = {}) {
   showcase.dispose();
   const mode = MODE_INFO[def.mode];
   const map = MAPS[def.map];
-  $('brief-op').textContent = def.kind === 'campaign' ? `Operation ${pad2(def.n)}` : 'Quick Play';
-  $('brief-name').textContent = def.kind === 'campaign' ? def.name : `${mode.label}`;
+  $('brief-op').textContent = def.kind === 'campaign' ? `Operation ${pad2(def.n)}` : def.kind === 'challenge' ? `Daily Challenge · ${CHALLENGE_MODS[def.modifier].label}` : def.mode === 'holdout' ? 'Hold Out' : 'Quick Play';
+  $('brief-name').textContent = def.kind === 'campaign' || def.kind === 'challenge' ? def.name : `${mode.label}`;
   $('brief-map').textContent = `${map.name} · ${VARIANT_LABEL[def.variant] || ''} · ${cap(def.difficulty)}`;
   setIcon($('brief-mode-ico'), mode.icon);
   $('brief-mode').textContent = mode.label;
@@ -444,7 +493,7 @@ function startChain(nextId) {
 /** Next piece of gear the campaign unlocks after `cleared` ops: {name, n} or null. */
 function nextUnlock(cleared) {
   let best = null;
-  for (const w of Object.values(WEAPONS)) if (!w.enemyOnly && w.unlock > cleared && (!best || w.unlock < best.n)) best = { name: w.name, n: w.unlock };
+  for (const w of Object.values(WEAPONS)) if (inArmory(w) && w.unlock > cleared && (!best || w.unlock < best.n)) best = { name: w.name, n: w.unlock };
   for (const o of Object.values(OPERATORS)) if (o.unlock > cleared && (!best || o.unlock < best.n)) best = { name: o.name, n: o.unlock };
   return best;
 }
@@ -548,6 +597,20 @@ function hudFrame(dt) {
   setText('ammo-res', String(h.reserve));
   setClass('ammo', 'low', h.ammo <= Math.max(1, Math.floor(h.mag * 0.25)));
   setText('nade-count', String(h.grenades));
+  if (h.nadeType) setText('nade-type', THROWABLES[h.nadeType].short);
+  // throwable radial (hold the grenade button)
+  const rad = h.radial;
+  setHidden('nade-radial', !(rad && rad.open));
+  if (rad && rad.open) {
+    for (const o of DOM['nade-radial'].children) {
+      const t = o.dataset.type, n = (h.nades && h.nades[t]) || 0;
+      o.classList.toggle('on', rad.pick === t);
+      o.classList.toggle('empty', !n);
+      o.lastElementChild.textContent = String(n);
+    }
+  }
+  // flashbang white-out
+  setStyle('flash-white', 'opacity', clamp(h.flash || 0, 0, 1).toFixed(2));
   if (h.weaponId) setText('fire-mode', FIRE_MODE(WEAPONS[h.weaponId]));
   setHidden('reload-bar', !h.reloading);
   if (h.reloading) setStyle('reload-fill', 'width', `${Math.round(h.reloadProgress * 100)}%`);
@@ -815,18 +878,30 @@ function showResult(sum) {
   input.exitLock();
   input.showTouch(false);
   const def = sum.def;
-  const kicker = def.kind === 'campaign' ? `Operation ${pad2(def.n)} · ${def.name}` : `Quick Play · ${MAPS[def.map].name} · ${cap(def.difficulty)}`;
+  const holdout = def.mode === 'holdout';
+  const kicker = def.kind === 'campaign' ? `Operation ${pad2(def.n)} · ${def.name}` : def.kind === 'challenge' ? `Daily Challenge · ${def.name} · ${CHALLENGE_MODS[def.modifier].label}`
+    : `${holdout ? 'Hold Out' : 'Quick Play'} · ${MAPS[def.map].name} · ${cap(def.difficulty)}`;
   $('res-kicker').textContent = `${kicker} · ${sum.reason}`;
-  $('res-title').textContent = sum.won ? 'Mission Complete' : 'Mission Failed';
-  $('res-panel').classList.toggle('fail', !sum.won);
+  $('res-title').textContent = holdout ? `${sum.waves} Wave${sum.waves === 1 ? '' : 's'} Held` : sum.won ? 'Mission Complete' : 'Mission Failed';
+  $('res-panel').classList.toggle('fail', !sum.won && !(holdout && sum.waves));
   $$('#res-stars .rstar').forEach((r, i) => {
     r.classList.remove('on');
     r.querySelector('.rstar-label').textContent = sum.goals[i];
-    if (sum.won && sum.got[i]) setTimeout(() => { r.classList.add('on'); audio.ui('star'); }, 450 + i * 380);
+    if ((sum.won || holdout) && sum.got[i]) setTimeout(() => { r.classList.add('on'); audio.ui('star'); }, 450 + i * 380);
   });
+  const note = [];
+  if (holdout && sum.best) {
+    note.push(sum.best.newBest ? `New best on ${MAPS[def.map].name}` : `Best: wave ${Math.max(sum.best.wave, sum.waves)}`);
+    if (sum.best.newScore) note.push('New high score');
+  }
+  if (def.kind === 'challenge' && sum.won) note.push(sum.coinParts.some((p) => p.label === 'Daily challenge') ? 'Daily challenge complete' : 'Daily challenge already paid today');
+  if (sum.intel) note.push('Intel recovered');
+  for (const a of sum.achievements || []) note.push(`Achievement: ${a}`);
+  $('res-note').hidden = !note.length;
+  $('res-note').textContent = note.join(' · ');
   const st = $('res-stats');
   st.replaceChildren();
-  for (const [v, l] of [[formatTime(sum.time), 'Time'], [sum.stats.kills, 'Elims'], [sum.stats.headshots, 'Headshots'], [`${Math.round(sum.stats.accuracy * 100)}%`, 'Accuracy']]) {
+  for (const [v, l] of [holdout ? [sum.waves, 'Waves'] : [formatTime(sum.time), 'Time'], [sum.stats.kills, 'Elims'], [sum.stats.headshots, 'Headshots'], [`${Math.round(sum.stats.accuracy * 100)}%`, 'Accuracy']]) {
     const c = tpl('tpl-stat');
     c.querySelector('b').textContent = String(v);
     c.querySelector('span').textContent = l;
@@ -871,14 +946,14 @@ function showResult(sum) {
 
 // ================================================================== armory
 const armory = { tab: 'primary', sel: {}, skinTarget: null };
-function itemsFor(tab) { return shop.items(tab); }
+function itemsFor(tab) { return shop.items(tab, armory.skinTarget); }
 function renderShop() {
   $('shop-coins').textContent = formatNumber(save.data.coins);
   $$('#shop-tabs .tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.tab === armory.tab)));
   const list = $('shop-list');
   list.replaceChildren();
-  const items = itemsFor(armory.tab);
   if (!armory.skinTarget || !shop.owned(armory.skinTarget)) armory.skinTarget = save.data.equipped.primary;
+  const items = itemsFor(armory.tab);
   if (!armory.sel[armory.tab] || !items.some((i) => i.id === armory.sel[armory.tab])) {
     const eq = items.find((i) => i.equipped) || items[0];
     armory.sel[armory.tab] = eq && eq.id;
@@ -895,7 +970,7 @@ function renderShop() {
       setIcon(svg, 'i-user');
     } else setIcon(svg, it.icon);
     row.querySelector('.si-label').textContent = it.name;
-    row.querySelector('.si-sub').textContent = it.cat === 'skins' ? 'Weapon camo' : it.cat === 'operator' ? (it.desc || 'Operator') : it.classLabel;
+    row.querySelector('.si-sub').textContent = it.cat === 'skins' ? (it.mastery ? `Mastery · ${WEAPONS[armory.skinTarget].name}` : 'Weapon camo') : it.cat === 'operator' ? (it.desc || 'Operator') : it.classLabel;
     const tag = row.querySelector('.si-tag');
     if (it.equipped && it.cat !== 'skins') { tag.textContent = 'Equipped'; row.classList.add('equipped'); }
     else if (it.owned) { tag.textContent = 'Owned'; row.classList.add('owned'); }
@@ -968,6 +1043,12 @@ function renderShopDetail(it) {
   } else if (it.cat === 'skins') {
     const target = WEAPONS[armory.skinTarget] || WEAPONS[save.data.equipped.primary];
     $('shop-class').textContent = `Camo · applies to ${target.name}`;
+    if (it.mastery) {
+      const m = it.mastery;
+      statBar(stats, 'Kills', (m.have.k / m.k) * 100, 0, `${Math.min(m.have.k, m.k)} / ${m.k}`);
+      if (m.h) statBar(stats, 'Headshots', (m.have.h / m.h) * 100, 0, `${Math.min(m.have.h, m.h)} / ${m.h}`);
+      ups.append(el('div', 'set-note', `Mastery camo for the ${target.name} only. Earn it with kills using this gun, then buy it once with coins. Visual only.`));
+    }
     const note = el('div', 'set-note', 'Pick a weapon in the Primary or Sidearm tab first to choose which gun wears this camo.');
     ups.append(note);
   } else {
@@ -985,7 +1066,7 @@ function renderShopDetail(it) {
   else label.textContent = it.cat === 'skins' ? `Apply to ${WEAPONS[armory.skinTarget].name}` : 'Equip';
   buy.onclick = () => {
     if (!it.owned) {
-      const r = shop.buy(it.id);
+      const r = shop.buy(it.id, armory.skinTarget);
       if (!r.ok) { audio.ui('deny'); toast(r.reason === 'coins' ? 'Not enough coins' : r.reason === 'locked' ? it.lockText : 'Unavailable'); return; }
       audio.ui('buy');
       toast(`Purchased: ${it.name}`);
@@ -1036,6 +1117,7 @@ function renderMissions() {
     });
     list.append(e);
   });
+  renderChallenge();
   const tickTimes = () => {
     const ms = msUntilMidnight();
     $('missions-reset').textContent = `New orders in ${hhmmss(ms)}`;
@@ -1046,6 +1128,19 @@ function renderMissions() {
   tickTimes();
   clearInterval(missionsTimer);
   missionsTimer = setInterval(tickTimes, 1000);
+}
+
+function renderChallenge() {
+  const cleared = campaignCleared(save.data.levels), cs = meta.challengeStatus();
+  const def = dailyChallengeDef(cs.day, cleared), mod = CHALLENGE_MODS[def.modifier];
+  const open = cleared >= 1;
+  $('dc-name').textContent = `Op ${pad2(def.n)} · ${def.name}`;
+  $('dc-mod').textContent = `${mod.label} · ${cap(def.difficulty)}`;
+  $('dc-note').textContent = !open ? 'Clear Operation 01 to unlock daily challenges.' : cs.done ? 'Complete. A new challenge arrives at midnight.' : `${mod.desc} Reward: ${formatNumber(def.reward)} coins.`;
+  const go = $('dc-go');
+  go.disabled = !open;
+  go.textContent = cs.done ? 'Replay' : 'Deploy';
+  go.onclick = () => { if (open) startOperation(def.id); };
 }
 
 // ================================================================== settings
@@ -1174,7 +1269,7 @@ export const ui = {
 
   init() {
     for (const id of ['hud-objective', 'hud-timer', 'hud-progress', 'hud-progress-fill', 'hud-score', 'hud-mode-ico', 'hud-hint', 'hp-fill', 'hp-lag',
-      'hp-num', 'health', 'lowhp', 'damage-vignette', 'wpn-name', 'ammo-mag', 'ammo-res', 'ammo', 'nade-count', 'fire-mode', 'reload-bar',
+      'hp-num', 'health', 'lowhp', 'damage-vignette', 'wpn-name', 'ammo-mag', 'ammo-res', 'ammo', 'nade-count', 'nade-type', 'nade-radial', 'flash-white', 'fire-mode', 'reload-bar',
       'reload-fill', 'crosshair', 'scope', 'interact', 'interact-label', 'interact-ring', 'interact-key', 'fps', 'center-msg', 'minimap', 'waypoints',
       'threat-dirs', 'threat-icons']) {
       DOM[id] = $(id);
@@ -1183,7 +1278,7 @@ export const ui = {
     for (const b of $$('[data-nav]')) {
       b.addEventListener('click', () => {
         const to = b.dataset.nav;
-        if (to === 'quickplay' && campaignCleared(save.data.levels) < QUICK_UNLOCK) { audio.ui('deny'); toast(`Clear Operation ${pad2(QUICK_UNLOCK)} to unlock Quick Play`); return; }
+        if ((to === 'quickplay' || to === 'holdout') && campaignCleared(save.data.levels) < QUICK_UNLOCK) { audio.ui('deny'); toast(`Clear Operation ${pad2(QUICK_UNLOCK)} to unlock ${to === 'holdout' ? 'Hold Out' : 'Quick Play'}`); return; }
         go(`scr-${to === 'shop' ? 'shop' : to}`);
       });
     }
@@ -1193,6 +1288,10 @@ export const ui = {
       const [mapId, variant] = QP_MAPS[qp.map];
       save.setting('lastQuick', `${qp.map}:${qp.mode}:${qp.diff}`);
       startOperation(quickPlayDef(mapId, QP_MODES[qp.mode], DIFFICULTIES[qp.diff], variant));
+    });
+    $('ho-go').addEventListener('click', () => {
+      const [mapId, variant] = QP_MAPS[ho.map];
+      startOperation(quickPlayDef(mapId, 'holdout', DIFFICULTIES[ho.diff], variant));
     });
     $('brief-go').addEventListener('click', beginOperation);
     // pause + result
@@ -1268,6 +1367,8 @@ export const ui = {
       if (m) toast(`Order complete: ${m.text}`);
     });
     events.on('save:reset', () => renderMenu());
+    events.on('achievement', (e) => { if (game.state !== 'ended') toast(`Achievement: ${e.name} · +${formatNumber(e.coins)} coins`); });
+    events.on('player:nadeType', (e) => { if (THROWABLES[e.type]) toast(`${THROWABLES[e.type].label} ready`); });
     // phones: turning to portrait mid-operation pauses it (the rotate overlay covers the screen)
     try {
       matchMedia('(orientation: portrait)').addEventListener('change', (q) => { if (q.matches && document.body.classList.contains('is-touch')) game.pause(); });

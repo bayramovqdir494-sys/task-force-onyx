@@ -125,6 +125,13 @@ export const SYNTH = {
     burst(c, o, t, { type: 'highpass', f: 5000, d: 0.02, v: 0.25 }); return 0.36; },
   armor_hit: (c, o, t) => { tone(c, o, t, { type: 'triangle', f: 1240, f1: 980, d: 0.11, v: 0.16 }); tone(c, o, t, { f: 2050, d: 0.07, v: 0.08 });
     burst(c, o, t, { type: 'bandpass', f: 2600, q: 2.5, d: 0.04, v: 0.4 }); return 0.14; },
+  flashbang: (c, o, t) => { burst(c, o, t, { type: 'highpass', f: 1800, d: 0.09, v: 0.9 }); burst(c, o, t, { type: 'lowpass', f: 900, f1: 120, d: 0.5, v: 0.7 });
+    tone(c, o, t, { f: 90, f1: 40, d: 0.3, v: 0.5 }); return 0.6; },
+  ring: (c, o, t) => { tone(c, o, t, { f: 3950, a: 0.02, d: 2.6, v: 0.05 }); tone(c, o, t, { f: 4010, a: 0.02, d: 2.2, v: 0.03 }); return 2.7; },
+  smoke_pop: (c, o, t) => { burst(c, o, t, { type: 'lowpass', f: 600, d: 0.12, v: 0.4 }); burst(c, o, t + 0.05, { type: 'bandpass', f: 3000, q: 0.8, a: 0.05, d: 1.6, v: 0.18, curve: 'lin' }); return 1.7; },
+  gl_thump: (c, o, t) => { tone(c, o, t, { f: 150, f1: 55, d: 0.16, v: 0.7 }); burst(c, o, t, { type: 'lowpass', f: 1400, f1: 200, d: 0.2, v: 0.5 }); return 0.25; },
+  pickup: (c, o, t) => { tone(c, o, t, { type: 'triangle', f: 520, d: 0.06, v: 0.14 }); burst(c, o, t, { type: 'bandpass', f: 1800, q: 1.5, d: 0.08, v: 0.3 });
+    tone(c, o, t + 0.08, { type: 'triangle', f: 780, d: 0.1, v: 0.12 }); return 0.22; },
   nade_beep: (c, o, t) => { tone(c, o, t, { type: 'square', f: 2350, d: 0.05, v: 0.07 }); return 0.07; },
   bark: (c, o, t) => {       // radio squelch + rising two-tone whistle: a rusher is about to charge
     burst(c, o, t, { type: 'bandpass', f: 1800, q: 1.4, d: 0.07, v: 0.3 });

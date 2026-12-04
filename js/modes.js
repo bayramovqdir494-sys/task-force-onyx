@@ -5,6 +5,7 @@
 //   defuse       a bomb is armed at a site: reach it and hold to defuse before it blows
 //   demolition   plant a charge at a site, then hold the area until it detonates (they try to defuse it)
 //   ctf          take the enemy flag to your base N times; protect your own; you respawn
+//   holdout      defend the rally point through escalating waves; a supply drop every 5 waves; one life
 //
 // createMode(def, session) - session supplies {player, spawnGroup(spec) -> agents, message(text, bad),
 // objectiveDone(kind)} and is owned by game.js.
@@ -26,6 +27,7 @@ export const MODE_INFO = {
   defuse: { label: 'Defuse', icon: 'i-mode-defuse', desc: 'Reach the armed bomb and defuse it before the timer runs out.' },
   demolition: { label: 'Demolition', icon: 'i-mode-demo', desc: 'Plant the charge on the target, then defend it until it detonates.' },
   ctf: { label: 'Capture the Flag', icon: 'i-mode-ctf', desc: 'Bring the enemy flag to your base. Protect your own.' },
+  holdout: { label: 'Hold Out', icon: 'i-mode-hold', desc: 'Defend the rally point against wave after wave. One life.' },
 };
 const TEAM_TINT = { onyx: { color: 0x2f6fb0, strength: 0.75, all: true }, viper: { color: 0xb3322a, strength: 0.75, all: true } };
 const _v = new THREE.Vector3();
@@ -432,7 +434,101 @@ class CTF extends Mode {
   score() { return `${this.scoreOnyx} : ${this.scoreViper}`; }
 }
 
-const MODES = { elimination: Elimination, defuse: Defuse, demolition: Demolition, ctf: CTF };
+// ------------------------------------------------------------------ hold out (survival waves)
+const HOLD = { radius: 13, leaveSec: 10, breakSec: 9, firstBreak: 5, supplyEvery: 5, maxAlive: 11 };
+/** Hostiles in wave n (1-based): count, archetypes and difficulty grow with n. */
+export function holdoutWave(n, baseDiff = 'normal') {
+  const count = Math.min(4 + Math.round(n * 1.6), 22);
+  const arch = [];
+  if (n >= 2) arch.push('rusher');
+  if (n >= 3) arch.push('grenadier');
+  if (n >= 4) arch.push('heavy');
+  if (n >= 6) arch.push('laser', 'rusher');
+  if (n >= 8) arch.push('heavy');
+  if (n >= 11) arch.push('heavy', 'grenadier', 'rusher');
+  const order = ['easy', 'normal', 'hard', 'elite'];
+  const di = Math.min(3, Math.max(0, order.indexOf(baseDiff)) + (n >= 12 ? 2 : n >= 6 ? 1 : 0));
+  return { count, arch: arch.slice(0, count), difficulty: order[di] };
+}
+class HoldOut extends Mode {
+  start() {
+    this.point = (world.points.flags.onyx || world.points.spawn_onyx[0]).clone();
+    this.wave = 0;               // waves survived = wave - (in a wave ? 1 : 0)
+    this.cleared = 0;
+    this.inWave = false;
+    this.breakT = HOLD.firstBreak;
+    this.queue = [];             // hostiles still to spawn this wave: [{arch}]
+    this.spawnT = 0;
+    this.outT = 0;
+    this.allowHunt = true;
+    this.timeLimit = 0;
+    this.markers.push({ pos: this.point, icon: 'i-mode-hold', label: 'HOLD', team: 'onyx' });
+    this.s.message('Hold the rally point');
+  }
+  update(dt) {
+    if (this.result) return;
+    this.elapsed += dt;
+    this.timeLeft = this.inWave ? this.elapsed : Math.max(0, this.breakT);
+    const pl = this.player;
+    // stay near the point: leaving it for too long ends the run
+    const away = pl.alive && hdist(pl.pos, this.point) > HOLD.radius;
+    this.outT = away ? this.outT + dt : Math.max(0, this.outT - dt * 2);
+    this.alert = this.outT > 0 ? { text: 'RETURN TO THE RALLY POINT', progress: this.outT / HOLD.leaveSec } : null;
+    if (this.outT >= HOLD.leaveSec) { this.end('lose', 'You abandoned the position'); return; }
+    if (!this.inWave) {
+      this.breakT -= dt;
+      if (this.breakT <= 0) this._startWave();
+      return;
+    }
+    // trickle the wave in (never more than maxAlive at once)
+    this.spawnT -= dt;
+    if (this.queue.length && this.spawnT <= 0 && aiSystem.alive('viper') < HOLD.maxAlive) {
+      const q = this.queue.shift();
+      this.s.spawnGroup({ n: 1, at: 'spawn', hunt: true, arch: q.arch || undefined, difficulty: this.waveDiff });
+      this.spawnT = 0.9;
+    }
+    if (!this.queue.length && aiSystem.alive('viper') === 0) this._waveDone();
+  }
+  _startWave() {
+    this.wave++;
+    this.inWave = true;
+    // clear old bodies so long runs stay light (keep the last few)
+    const dead = aiSystem.agents.filter((a) => !a.alive && a.team === 'viper' && a.deadT > 4);
+    for (const a of dead.slice(0, Math.max(0, dead.length - 6))) { if (a.squad) a.squad.remove(a); aiSystem.remove(a); }
+    const w = holdoutWave(this.wave, this.def.difficulty);
+    this.waveDiff = w.difficulty;
+    this.queue = [];
+    for (let i = 0; i < w.count; i++) this.queue.push({ arch: w.arch[i] || null });
+    for (let i = this.queue.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [this.queue[i], this.queue[j]] = [this.queue[j], this.queue[i]]; }
+    this.spawnT = 0;
+    this.s.message(`Wave ${this.wave} - ${w.count} hostiles`);
+    audio.play('alarm', { volume: 0.5 });
+    events.emit('holdout:wave', { wave: this.wave, count: w.count });
+  }
+  _waveDone() {
+    this.inWave = false;
+    this.cleared = this.wave;
+    this.breakT = HOLD.breakSec;
+    this.s.objectiveDone('wave');
+    events.emit('holdout:cleared', { wave: this.wave });
+    if (this.wave % HOLD.supplyEvery === 0) {
+      this.s.supplyDrop(this.point);
+      this.s.message('Supply drop at the rally point');
+      this.breakT += 6;
+    } else this.s.message(`Wave ${this.wave} cleared`);
+  }
+  onPlayerDeath() { this.end('lose', `Overrun on wave ${this.wave}`); return true; }
+  onTimeout() {}
+  objective() {
+    if (!this.inWave) return this.wave ? `Wave ${this.wave + 1} in ${Math.ceil(this.breakT)} s` : `First wave in ${Math.ceil(this.breakT)} s`;
+    return `Wave ${this.wave} - ${aiSystem.alive('viper') + this.queue.length} hostiles left`;
+  }
+  progress() { return null; }
+  score() { return null; }
+  hud(out = {}) { super.hud(out); out.urgent = false; out.timer = this.inWave ? this.elapsed : this.breakT; return out; }
+}
+
+const MODES = { elimination: Elimination, defuse: Defuse, demolition: Demolition, ctf: CTF, holdout: HoldOut };
 
 /** A mode instance for an operation definition. Call .start() once the player and the AI are placed. */
 export function createMode(def, session) {

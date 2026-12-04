@@ -14,7 +14,8 @@ import { audio } from './audio.js';
 import { world } from './world.js';
 import { combat } from './combat.js';
 import { Character } from './character.js';
-import { WeaponState, fireWeapon, grenades, setWhizListener } from './weapons.js';
+import { fx } from './fx.js';
+import { WeaponState, fireWeapon, grenades, setWhizListener, THROWABLES, WEAPONS } from './weapons.js';
 
 const P = TUNING.player;
 const C = TUNING.camera;
@@ -94,8 +95,13 @@ export class Player {
     this.current = 0;
     this.switchT = 0;
     this._pendingSwitch = -1;
-    this.grenades = opts.grenades ?? TUNING.combat.grenades;
+    // throwables on the grenade button: tap throws the current type, hold opens the pick (frag / flash / smoke)
+    this.nades = { frag: opts.grenades ?? TUNING.combat.grenades, flash: THROWABLES.flash.count(), smoke: THROWABLES.smoke.count() };
+    this.nadeType = 'frag';
+    this.radial = { down: false, open: false, held: 0, vx: 0, vy: 0, pick: null };
     this._grenadeCd = 0;
+    this.noRegen = !!opts.noRegen;   // daily challenge modifier
+    this.flashT = 0;                 // own flashbang: white-out seconds left
     this._fireAnimT = 0;
     this._recoilPitch = 0;         // pitch still to recover
     this._sinceShot = 9;
@@ -180,13 +186,41 @@ export class Player {
   }
 
   get weapon() { return this.weapons[this.current] || null; }
+  /** Count of the selected throwable (HUD, older callers). */
+  get grenades() { return this.nades[this.nadeType] || 0; }
+  set grenades(v) { this.nades[this.nadeType] = Math.max(0, v); }
+
+  /** Power weapon from a map pickup / supply drop (third slot, dropped when empty). Refills it when already carried. */
+  givePower(id) {
+    const def = WEAPONS[id];
+    if (!def || !this.alive) return false;
+    const have = this.weapons.findIndex((w) => w.id === id);
+    if (have >= 0) { this.weapons[have].refill(); if (this.current !== have) this._queueSwitch(have); return true; }
+    const ws = new WeaponState(id);
+    if (this.weapons.length > 2) this.weapons.length = 2;
+    this.weapons.push(ws);
+    this._queueSwitch(this.weapons.length - 1);
+    return true;
+  }
+  _queueSwitch(to) {
+    const ws = this.weapon;
+    if (ws) ws.cancelReload();
+    if (this.character) { this.character.cancelReload(); this.character.setUpper('loco'); }
+    this.switchT = 0.45; this._pendingSwitch = to;
+  }
+  /** Own flashbang (or one landing close and in view): white screen fade, muffled ears. */
+  flashed(amount) {
+    if (!this.alive || amount <= 0) return;
+    this.flashT = Math.max(this.flashT, 3 * amount);
+    events.emit('player:flashed', { amount });
+  }
 
   _equip(index, instant = false) {
     const ws = this.weapons[index];
     if (!ws) return;
     this.current = index;
-    const skin = this.skins[ws.id];
-    if (this.character) this.character.attachWeapon(ws.def.model, ws.def.cls, skin && skin.tint ? { tint: skin.tint, tintKey: skin.id } : {});
+    const skin = this.skins[ws.id] || (ws.def.tint ? { id: ws.id, tint: ws.def.tint } : null);
+    if (this.character) this.character.attachWeapon(ws.def.model, ws.def.holdCls || ws.def.cls, skin && skin.tint ? { tint: skin.tint, tintKey: skin.id } : {});
     if (!instant) audio.play('bolt', { volume: 0.35, rate: 1.25 });
     events.emit('player:weapon', { weapon: ws, index });
   }
@@ -199,7 +233,8 @@ export class Player {
     this.health = this.maxHealth;
     this.alive = true;
     this.sinceDamage = 99;
-    this.grenades = Math.max(this.grenades, 1);
+    this.nades.frag = Math.max(this.nades.frag, 1);
+    if (this.weapons.length > 2) { this.weapons.length = 2; if (this.current > 1) this.current = 0; }   // the power weapon is lost on death
     for (const w of this.weapons) w.refill();
     this._recoilPitch = 0;
     this._makeCharacter();
@@ -278,6 +313,11 @@ export class Player {
     let mul = 1 + (L.aimMul - 1) * this.aimT;
     if (this.scoped) mul = L.scopeMul;
     if (assist) mul *= AA.slow + (1 - AA.slow) * clamp(assist.angle / AA.cone, 0, 1);
+    if (this.radial.open) {
+      // the pick reads the look input (mouse / right stick) or the drag on the grenade button (touch)
+      this.radial.vx += input.look.x / 0.05; this.radial.vy += input.look.y / 0.05;
+      mul = 0;
+    }
     this.yaw = angleWrap(this.yaw - input.look.x * mul);
     this.pitch = clamp(this.pitch - input.look.y * mul, L.pitchMin, L.pitchMax);
     if (assist) {
@@ -340,7 +380,8 @@ export class Player {
     if (ws) this._weapons(dt, ws, busy, assist);
 
     // ---- regeneration
-    if (this.sinceDamage > P.regenDelay && this.health < this.maxHealth) this.health = Math.min(this.maxHealth, this.health + P.regenRate * dt);
+    if (this.flashT > 0) this.flashT -= dt;
+    if (!this.noRegen && this.sinceDamage > P.regenDelay && this.health < this.maxHealth) this.health = Math.min(this.maxHealth, this.health + P.regenRate * dt);
 
     this._syncCharacter(dt);
   }
@@ -356,13 +397,19 @@ export class Player {
       if (input.pressed('switch')) to = (this.current + 1) % this.weapons.length;
       if (input.pressed('slot1') && this.current !== 0) to = 0;
       if (input.pressed('slot2') && this.current !== 1) to = 1;
+      // an empty power weapon is dropped
+      if (ws.def.pickupOnly && ws.ammo <= 0 && ws.reserve <= 0 && !ws.reloading && ws.cooldown <= 0) to = 0;
       if (to >= 0) {
-        ws.cancelReload();
-        if (this.character) this.character.cancelReload();
-        this.switchT = 0.45; this._pendingSwitch = to;
-        if (this.character) this.character.setUpper('loco');
+        this._queueSwitch(to);
+        if (ws.def.pickupOnly && ws.ammo <= 0 && ws.reserve <= 0) this._dropPower = ws;
         return;
       }
+    }
+    if (this._dropPower && this.switchT <= 0) {
+      const i = this.weapons.indexOf(this._dropPower);
+      if (i > 1) this.weapons.splice(i, 1);
+      this._dropPower = null;
+      if (this.current >= this.weapons.length) this._equip(0, true);
     }
     const done = ws.update(dt);
     if (done === 'reloaded') events.emit('player:reloaded', { weapon: ws });
@@ -371,8 +418,27 @@ export class Player {
     // reload
     if (!busy && this.switchT <= 0 && input.pressed('reload')) this._startReload(ws);
 
-    // grenade
-    if (!busy && this.switchT <= 0 && input.pressed('grenade') && this.grenades > 0 && this._grenadeCd <= 0) this.throwGrenade();
+    // throwables: tap = throw the selected type, hold (~0.3 s) = pick frag / flash / smoke
+    const R = this.radial;
+    if (input.pressed('grenade')) { R.down = true; R.held = 0; R.vx = 0; R.vy = 0; R.pick = null; }
+    if (R.down) {
+      if (input.held('grenade')) {
+        R.held += dt;
+        if (!R.open && R.held > 0.28) { R.open = true; R.pick = this.nadeType; events.emit('player:radial', { open: true }); }
+        if (R.open) {
+          const tx = R.vx + input.radialDrag.x / 30, ty = R.vy + input.radialDrag.y / 30;
+          if (Math.hypot(tx, ty) > 1) { const a = Math.atan2(tx, -ty); R.pick = a < -0.55 ? 'frag' : a > 0.55 ? 'smoke' : 'flash'; }
+        }
+      } else {
+        R.down = false;
+        if (R.open) {
+          R.open = false;
+          if (R.pick && R.pick !== this.nadeType) { this.nadeType = R.pick; audio.ui('click'); events.emit('player:nadeType', { type: R.pick }); }
+          events.emit('player:radial', { open: false });
+        } else if (!busy && this.switchT <= 0 && this.grenades > 0 && this._grenadeCd <= 0) this.throwGrenade();
+        else if (this.grenades <= 0) audio.play('empty');
+      }
+    }
 
     // fire
     let wants = ws.wants(input.held('fire'), input.pressed('fire'));
@@ -390,7 +456,7 @@ export class Player {
 
   _startReload(ws) {
     if (!ws.startReload()) return false;
-    audio.reload(ws.def.cls, ws.stats.reload);
+    audio.reload(ws.def.holdCls || ws.def.cls, ws.stats.reload);
     if (this.character) this.character.reloadAnim(ws.stats.reload);
     events.emit('player:reload', { weapon: ws });
     return true;
@@ -409,6 +475,7 @@ export class Player {
   _shoot(ws) {
     if (!ws.fire()) return;
     this.aimRay(_org, _dir);
+    if (ws.def.projectile) { this._launch(ws); return; }
     const ch = this.character;
     if (ch && ch.weapon) ch.muzzlePos(_mz); else this.chestPos(_mz);
     const spread = ws.spread(this.aimT, this.moveAmount);
@@ -432,6 +499,28 @@ export class Player {
     input.vibrate(ws.def.cls === 'shotgun' || ws.def.cls === 'sniper' ? 18 : 8);
   }
 
+  /** Launcher round toward the crosshair (bursts on impact; see grenades.impact). */
+  _launch(ws) {
+    const pr = ws.def.projectile, ch = this.character;
+    if (ch && ch.weapon) ch.muzzlePos(_mz); else this.chestPos(_mz);
+    _v1.copy(this.aimPoint).sub(_mz);
+    if (_v1.lengthSq() < 1) _v1.copy(_dir);
+    _v1.normalize();
+    grenades.throw(_mz, _v2.copy(_v1).multiplyScalar(pr.speed), this, 6, { impact: { radius: pr.radius, damage: pr.damage, weapon: ws.id } });
+    fx.muzzle(_mz, _v1, 'shotgun', true);
+    audio.play('gl_thump', { volume: 1 });
+    combat.noise(_mz, ws.def.noise, this);
+    this.stats.shots++;
+    const r = ws.stats.recoil;
+    this.pitch = clamp(this.pitch + r.up, L.pitchMin, L.pitchMax);
+    this._recoilPitch += r.up * 0.75;
+    this._sinceShot = 0;
+    this._fireAnimT = 0.35;
+    if (ch) { ch.recoil(r.visual); ch.setUpper('shoot'); }
+    engine.shake(0.18);
+    input.vibrate(20);
+  }
+
   /** Throw a grenade where the crosshair points. */
   throwGrenade() {
     if (this.grenades <= 0 || !this.alive) return false;
@@ -445,10 +534,11 @@ export class Player {
     rightDir(this.yaw, _v1);
     _org.addScaledVector(_v1, 0.25).addScaledVector(_dir, 0.45);
     const vel = _v2.copy(_dir).multiplyScalar(15).add(this.vel);
-    grenades.throw(_org, vel, this);
+    const type = this.nadeType;
+    grenades.throw(_org, vel, this, type === 'frag' ? TUNING.combat.grenadeFuse : type === 'flash' ? 1.4 : 1.1, { type });
     if (this.character) { this.character.recoil(0.6); this.character.setUpper('loco'); this._fireAnimT = 0.45; }
     audio.play('whoosh', { volume: 0.5 });
-    events.emit('player:grenade', { left: this.grenades });
+    events.emit('player:grenade', { left: this.grenades, type });
     return true;
   }
 

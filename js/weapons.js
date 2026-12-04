@@ -18,7 +18,10 @@ export const CLASSES = {
   rifle: { label: 'Battle rifle', slot: 'primary', icon: 'i-w-ar' },
   shotgun: { label: 'Shotgun', slot: 'primary', icon: 'i-w-shotgun' },
   sniper: { label: 'Sniper rifle', slot: 'primary', icon: 'i-w-sniper' },
+  launcher: { label: 'Launcher', slot: 'power', icon: 'i-w-shotgun' },       // map pickup only (never in the Armory)
 };
+/** Weapons the Armory sells (not hostile-only or map pickups). */
+export const inArmory = (w) => !!w && !w.enemyOnly && !w.pickupOnly;
 
 /*
  * dmg: per bullet (per pellet for shotguns) to the body. rpm: rounds per minute. auto: hold to fire.
@@ -81,8 +84,21 @@ export const WEAPONS = {
   lmg_heavy: W({ name: 'Hammer LMG', cls: 'ar', model: 'akm', tier: 4, price: 0, unlock: 99, enemyOnly: true, auto: true, dmg: 24, rpm: 680, mag: 80, reserve: 400, reload: 3.4,
     spread: { hip: 0.034, aim: 0.012, move: 0.02, bloom: 0.0035, max: 0.07, recover: 0.09 }, recoil: { up: 0.018, side: 0.012, recover: 0.5, visual: 0.6 },
     range: [30, 70], minMul: 0.6, moveMul: 0.85, adsFov: 44, noise: 70, tracer: 0.75 }),
+  // power weapon from map pickups / Hold-Out supply drops: pump grenade launcher, impact rounds.
+  // Temporary look: the Ravager Pump model in olive drab (no launcher mesh in the asset set yet).
+  launcher: W({ name: 'Thumper GL', cls: 'launcher', holdCls: 'shotgun', model: 'shotgun_pump', tier: 4, price: 0, unlock: 99, pickupOnly: true,
+    projectile: { speed: 30, radius: 5.2, damage: 220 }, dmg: 0, rpm: 70, mag: 4, reserve: 0, reload: 2.6,
+    spread: { hip: 0.012, aim: 0.004, move: 0.01, bloom: 0, max: 0.012, recover: 1 }, recoil: { up: 0.09, side: 0.012, recover: 0.4, visual: 1.5 },
+    range: [60, 80], minMul: 1, moveMul: 0.92, adsFov: 50, noise: 70, tracer: 0, casing: false, tint: { color: 0x4a5236, strength: 0.7, all: true } }),
 };
 for (const [id, w] of Object.entries(WEAPONS)) w.id = id;
+
+/** Throwables on the grenade button (tap: throw the current type; hold: pick one of these). */
+export const THROWABLES = {
+  frag: { label: 'Frag', short: 'FRAG', count: () => TUNING.combat.grenades },
+  flash: { label: 'Flashbang', short: 'FLASH', count: () => 2 },
+  smoke: { label: 'Smoke', short: 'SMOKE', count: () => 1 },
+};
 
 /** Upgrade tracks, 4 levels each. */
 export const UPGRADE_TRACKS = {
@@ -205,6 +221,7 @@ const _md = new THREE.Vector3();
 const _wh = {};
 const _wh2 = {};
 const _ah = {};
+const _ahG = {};
 const UP = new THREE.Vector3(0, 1, 0);
 const _result = { hits: [], hitWorld: false, end: new THREE.Vector3() };
 const _hitPool = Array.from({ length: 12 }, () => ({ actor: null, part: null, damage: 0, killed: false }));
@@ -326,10 +343,12 @@ export function fireWeapon(shooter, ws, origin, dir, opts = {}) {
 const GRAVITY = 9.8;
 const G_RADIUS = 0.07;
 
-function makeGrenadeMesh() {
+const NADE_COLOR = { frag: 0x3d4a2c, flash: 0x6f7378, smoke: 0x5a5f66, round: 0x8a7a3a };
+function makeGrenadeMesh(type = 'frag') {
   const g = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 8), new THREE.MeshStandardMaterial({ color: 0x3d4a2c, roughness: 0.6, metalness: 0.3 }));
-  body.scale.set(1, 1.25, 1);
+  const body = new THREE.Mesh(type === 'frag' ? new THREE.SphereGeometry(0.055, 12, 8) : new THREE.CylinderGeometry(0.035, 0.035, 0.12, 12),
+    new THREE.MeshStandardMaterial({ color: NADE_COLOR[type] || NADE_COLOR.frag, roughness: 0.6, metalness: 0.3 }));
+  if (type === 'frag') body.scale.set(1, 1.25, 1);
   const lever = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.06, 0.012), new THREE.MeshStandardMaterial({ color: 0x777777, metalness: 0.9, roughness: 0.3 }));
   lever.position.set(0.04, 0.05, 0);
   g.add(body, lever);
@@ -337,23 +356,45 @@ function makeGrenadeMesh() {
   return g;
 }
 
-export const grenades = {
-  active: [],     // {pos, vel, fuse, owner, mesh, rest}
-  _pool: [],
+/** Hooks for non-frag detonations (game.js wires them: flashbang blinds, smoke blocks sight). */
+export const throwFx = { flash: null, smoke: null };
 
-  /** Throw from `from` with velocity `vel` (Vector3). owner: actor (damage credit). */
-  throw(from, vel, owner, fuse = TUNING.combat.grenadeFuse) {
-    let mesh = this._pool.pop();
-    if (!mesh) mesh = makeGrenadeMesh();
+export const grenades = {
+  active: [],     // {pos, vel, fuse, owner, mesh, rest, type, impact}
+  _pool: {},
+
+  /**
+   * Throw from `from` with velocity `vel` (Vector3). owner: actor (damage credit).
+   * opts: {type: 'frag' | 'flash' | 'smoke', impact: {radius, damage, weapon} (launcher round: bursts on contact)}
+   */
+  throw(from, vel, owner, fuse = TUNING.combat.grenadeFuse, opts = {}) {
+    const type = opts.impact ? 'round' : opts.type || 'frag';
+    const pool = this._pool[type] || (this._pool[type] = []);
+    let mesh = pool.pop();
+    if (!mesh) mesh = makeGrenadeMesh(type);
     mesh.visible = true;
     mesh.position.copy(from);
     (engine.levelRoot || engine.scene).add(mesh);
     const g = { pos: from.clone(), vel: vel.clone(), fuse, fuse0: fuse, owner, mesh, rest: false, spin: new THREE.Vector3(Math.random() * 12, Math.random() * 12, 0),
-      hostile: !!(owner && owner.team && owner.team !== 'onyx'), beepT: 0.25 };
+      hostile: !!(owner && owner.team && owner.team !== 'onyx') && type === 'frag', beepT: 0.25, type, impact: opts.impact || null };
     if (g.hostile) g.marker = fx.grenadeMarker(TUNING.combat.grenadeRadius);   // ground danger circle + timer
     this.active.push(g);
-    audio.play3D('pin', from, { range: 15 });
+    if (!g.impact) audio.play3D('pin', from, { range: 15 });
     return g;
+  },
+  _remove(i) {
+    const g = this.active[i];
+    this.active.splice(i, 1);
+    if (g.marker) { fx.releaseGrenadeMarker(g.marker); g.marker = null; }
+    g.mesh.visible = false;
+    g.mesh.removeFromParent();
+    (this._pool[g.type] || (this._pool[g.type] = [])).push(g.mesh);
+  },
+  _detonate(g) {
+    if (g.impact) { combat.explode(g.pos, g.impact.radius, g.impact.damage, g.owner, { weapon: g.impact.weapon || 'launcher' }); return; }
+    if (g.type === 'flash') { if (throwFx.flash) throwFx.flash(g.pos, g.owner); return; }
+    if (g.type === 'smoke') { if (throwFx.smoke) throwFx.smoke(g.pos, g.owner); return; }
+    combat.explode(g.pos, TUNING.combat.grenadeRadius, TUNING.combat.grenadeDamage, g.owner, { weapon: 'grenade' });
   },
 
   /** Launch velocity to land on `target` from `from` at elevation `angle` (rad). Returns out or null if out of reach. */
@@ -390,12 +431,8 @@ export const grenades = {
         if (g.marker) fx.updateGrenadeMarker(g.marker, g.pos, 1 - Math.max(0, g.fuse) / g.fuse0);
       }
       if (g.fuse <= 0) {
-        this.active.splice(i, 1);
-        if (g.marker) { fx.releaseGrenadeMarker(g.marker); g.marker = null; }
-        g.mesh.visible = false;
-        g.mesh.removeFromParent();
-        this._pool.push(g.mesh);
-        combat.explode(g.pos, TUNING.combat.grenadeRadius, TUNING.combat.grenadeDamage, g.owner, { weapon: 'grenade' });
+        this._remove(i);
+        this._detonate(g);
         continue;
       }
       if (g.rest) continue;
@@ -404,6 +441,17 @@ export const grenades = {
       if (step > 1e-5) {
         _dir.copy(g.vel).normalize();
         const hit = world.raycast(g.pos, _dir, step + G_RADIUS, _wh);
+        // launcher round: bursts on the first wall, ground or soldier it touches
+        if (g.impact) {
+          const ah = combat.raycastActors(g.pos, _dir, hit ? hit.dist : step + 0.3, g.owner, _ahG);
+          if (hit || ah || g.pos.y <= G_RADIUS + 0.02) {
+            if (ah) g.pos.addScaledVector(_dir, Math.max(0, ah.dist - 0.2));
+            else if (hit) g.pos.set(hit.x, hit.y, hit.z).addScaledVector(_tmp.set(hit.nx, hit.ny, hit.nz), 0.15);
+            this._remove(i);
+            this._detonate(g);
+            continue;
+          }
+        }
         if (hit) {
           // reflect off the surface, lose energy, slide with friction
           _tmp.set(hit.nx, hit.ny, hit.nz);
@@ -428,7 +476,6 @@ export const grenades = {
   near(pos, r) { return this.active.filter((g) => g.pos.distanceTo(pos) < r); },
 
   clear() {
-    for (const g of this.active) { if (g.marker) fx.releaseGrenadeMarker(g.marker); g.mesh.visible = false; g.mesh.removeFromParent(); this._pool.push(g.mesh); }
-    this.active.length = 0;
+    while (this.active.length) this._remove(this.active.length - 1);
   },
 };

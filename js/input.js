@@ -32,6 +32,7 @@ let padActive = false;
 const joy = { id: null, cx: 0, cy: 0, x: 0, y: 0, radius: 60, edgeT: 0, sprint: false };
 const look = { id: null, x: 0, y: 0 };
 const fireDrag = { id: null, x: 0, y: 0 };
+const nadeDrag = { id: null, x: 0, y: 0 };   // finger drag on the grenade button picks the throwable (hold)
 const btnPointers = new Map(); // pointerId -> action
 
 let el = {};
@@ -48,6 +49,7 @@ function releaseAll() {
   endJoy();
   look.id = null;
   fireDrag.id = null;
+  nadeDrag.id = null; input.radialDrag.x = 0; input.radialDrag.y = 0;
 }
 
 function gesture() {
@@ -199,9 +201,11 @@ function btnDown(e) {
     b.classList.add('held');
   }
   if (a === 'fire') { fireDrag.id = e.pointerId; fireDrag.x = e.clientX; fireDrag.y = e.clientY; }
+  if (a === 'grenade') { nadeDrag.id = e.pointerId; nadeDrag.x = e.clientX; nadeDrag.y = e.clientY; input.radialDrag.x = 0; input.radialDrag.y = 0; }
   input.vibrate(6);
 }
 function btnMove(e) {
+  if (e.pointerId === nadeDrag.id) { input.radialDrag.x = e.clientX - nadeDrag.x; input.radialDrag.y = e.clientY - nadeDrag.y; return; }
   if (e.pointerId !== fireDrag.id) return;
   touchLook(e.clientX - fireDrag.x, e.clientY - fireDrag.y, 0.85);
   fireDrag.x = e.clientX; fireDrag.y = e.clientY;
@@ -212,6 +216,7 @@ function btnUp(e) {
   btnPointers.delete(e.pointerId);
   if (!TOUCH_TOGGLES.has(a)) { release(a); e.currentTarget.classList.remove('held'); }
   if (e.pointerId === fireDrag.id) fireDrag.id = null;
+  if (e.pointerId === nadeDrag.id) { nadeDrag.id = null; input.radialDrag.x = 0; input.radialDrag.y = 0; }
 }
 
 // ------------------------------------------------------------------ gamepad
@@ -256,6 +261,7 @@ export const input = {
   isTouch: IS_TOUCH,
   enabled: false,
   pointerLocked: false,
+  radialDrag: { x: 0, y: 0 },  // px the finger moved on the grenade button since it went down
   allowUnlockedLook: false,  // true after pointer lock failed (iframe without permission): look with free mouse moves
   sens: 1,
   invertY: false,

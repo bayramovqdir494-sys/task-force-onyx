@@ -37,6 +37,37 @@ export const MISSIONS = [
 ];
 const MISSIONS_PER_DAY = 3;
 
+/*
+ * Achievements (all offline). value(save data) -> progress number; goal: what unlocks it; coins on unlock.
+ * meta.checkAchievements() runs after every operation and whenever stats change in bulk.
+ */
+const st = (k) => (d) => d.stats[k] || 0;
+const cleared = (d) => Object.values(d.levels).filter((l) => l.wins > 0).length;
+const stars = (d) => Object.values(d.levels).reduce((a, l) => a + (l.stars || 0), 0);
+const masteryTop = (d) => Object.values(d.mastery || {}).reduce((a, m) => Math.max(a, m.k || 0), 0);
+export const ACHIEVEMENTS = [
+  { id: 'first_blood', name: 'First Contact', desc: 'Eliminate your first hostile', value: st('kills'), goal: 1, coins: 50 },
+  { id: 'kills_100', name: 'Centurion', desc: 'Eliminate 100 hostiles', value: st('kills'), goal: 100, coins: 200 },
+  { id: 'kills_500', name: 'Task Force Veteran', desc: 'Eliminate 500 hostiles', value: st('kills'), goal: 500, coins: 600 },
+  { id: 'heads_50', name: 'Marksman', desc: 'Land 50 headshot kills', value: st('headshots'), goal: 50, coins: 250 },
+  { id: 'heads_250', name: 'Surgeon', desc: 'Land 250 headshot kills', value: st('headshots'), goal: 250, coins: 700 },
+  { id: 'nades_10', name: 'Fire in the Hole', desc: 'Get 10 grenade kills', value: st('grenadeKills'), goal: 10, coins: 200 },
+  { id: 'blinds_10', name: 'Lights Out', desc: 'Blind 10 hostiles with flashbangs', value: st('blinds'), goal: 10, coins: 200 },
+  { id: 'gl_10', name: 'Heavy Ordnance', desc: 'Get 10 launcher kills', value: st('launcherKills'), goal: 10, coins: 250 },
+  { id: 'intel_5', name: 'Intelligence Officer', desc: 'Recover 5 intel cases', value: st('intel'), goal: 5, coins: 250 },
+  { id: 'flawless_5', name: 'Untouchable', desc: 'Win 5 operations without going down', value: st('flawless'), goal: 5, coins: 300 },
+  { id: 'camp_6', name: 'Halfway There', desc: 'Clear 6 campaign operations', value: cleared, goal: 6, coins: 300 },
+  { id: 'camp_12', name: 'Last Light', desc: 'Clear the whole campaign', value: cleared, goal: 12, coins: 800 },
+  { id: 'stars_18', name: 'Decorated', desc: 'Earn 18 campaign stars', value: stars, goal: 18, coins: 400 },
+  { id: 'stars_36', name: 'Perfect Record', desc: 'Earn all 36 campaign stars', value: stars, goal: 36, coins: 1500 },
+  { id: 'hold_5', name: 'Dug In', desc: 'Survive 5 Hold Out waves', value: st('holdoutWave'), goal: 5, coins: 200 },
+  { id: 'hold_10', name: 'Iron Wall', desc: 'Survive 10 Hold Out waves', value: st('holdoutWave'), goal: 10, coins: 500 },
+  { id: 'hold_15', name: 'The Last Stand', desc: 'Survive 15 Hold Out waves', value: st('holdoutWave'), goal: 15, coins: 1000 },
+  { id: 'daily_1', name: 'Daily Grind', desc: 'Win a daily challenge', value: st('challenges'), goal: 1, coins: 150 },
+  { id: 'daily_7', name: 'On Call', desc: 'Win 7 daily challenges', value: st('challenges'), goal: 7, coins: 600 },
+  { id: 'mastery', name: 'Weapon Master', desc: 'Get 150 kills with one weapon', value: masteryTop, goal: 150, coins: 400 },
+];
+
 /** Rank from total XP: level 1 needs 0; each next level needs perLevel x growth^(level-1) more. */
 export function rankFor(xp) {
   let level = 1, need = TUNING.xp.perLevel, into = Math.max(0, Math.floor(xp || 0));
@@ -134,6 +165,43 @@ export const meta = {
   /** Something to collect (menu dots). */
   pending(now = new Date()) {
     return { daily: this.dailyStatus(now).canClaim, missions: this.missions(now).some((m) => m.done && !m.claimed) };
+  },
+
+  // ------------------------------------------------------------------ achievements
+  /** [{id, name, desc, goal, value, done, coins}] */
+  achievements() {
+    const d = save.data;
+    return ACHIEVEMENTS.map((a) => ({ id: a.id, name: a.name, desc: a.desc, goal: a.goal, coins: a.coins,
+      value: Math.min(a.goal, a.value(d)), done: !!d.ach[a.id] }));
+  },
+  /** Unlock what is earned (coins paid at once). Returns the newly unlocked list. */
+  checkAchievements(now = new Date()) {
+    const d = save.data, out = [];
+    for (const a of ACHIEVEMENTS) {
+      if (d.ach[a.id] || a.value(d) < a.goal) continue;
+      d.ach[a.id] = dayKey(now);
+      save.addCoins(a.coins);
+      out.push(a);
+      events.emit('achievement', { id: a.id, name: a.name, coins: a.coins });
+    }
+    if (out.length) save.commit();
+    return out;
+  },
+
+  // ------------------------------------------------------------------ daily challenge
+  /** {day, done, msToReset} for today's challenge op. */
+  challengeStatus(now = new Date()) {
+    const c = save.data.challenge, day = dayKey(now);
+    return { day, done: c.day === day && !!c.done, msToReset: msUntilMidnight(now) };
+  },
+  /** Record a challenge win (once per day). Returns coins paid. */
+  completeChallenge(day, reward) {
+    const c = save.data.challenge;
+    if (c.day === day && c.done) return 0;
+    c.day = day; c.done = true;
+    save.stat('challenges', 1);
+    save.addCoins(reward);
+    return reward;
   },
 
   // ------------------------------------------------------------------ rank

@@ -16,7 +16,7 @@ export function DEFAULT_SAVE() {
     created: 0,
     coins: 150,
     xp: 0,
-    levels: {},                                   // opId -> {stars, best, plays, wins}
+    levels: {},                                   // opId -> {stars, best, plays, wins, got: [bool x3] (goals ever met)}
     owned: { weapons: ['ar_q1', 'pistol_q'], skins: ['factory'], operators: ['op_onyx'] },
     equipped: { primary: 'ar_q1', secondary: 'pistol_q', operator: 'op_onyx', skins: {} }, // skins: weaponId -> skinId
     upgrades: {},                                 // weaponId -> {damage, mag, reload, stability} (0..4)
@@ -25,8 +25,12 @@ export function DEFAULT_SAVE() {
     daily: { last: '', streak: 0 },
     missions: { day: '', list: [] },              // list: [{id, target, progress, reward, claimed}]
     stats: { kills: 0, headshots: 0, deaths: 0, shots: 0, hits: 0, wins: 0, losses: 0, objectives: 0,
-             grenadeKills: 0, playSec: 0, bestStreak: 0 },
+             grenadeKills: 0, playSec: 0, bestStreak: 0, blinds: 0, launcherKills: 0, intel: 0, flawless: 0, challenges: 0, holdoutWave: 0 },
     flags: { tutorialDone: false, rateShown: false, hotDrops: 0 },
+    mastery: {},                                  // weaponId -> {k: kills, h: headshot kills} (mastery camos)
+    ach: {},                                      // achievementId -> day unlocked
+    holdout: {},                                  // mapId -> {wave, score} (best run)
+    challenge: { day: '', done: false },          // daily challenge op (date-seeded)
   };
 }
 
@@ -156,12 +160,18 @@ export const save = {
   },
   stat(key, inc = 1) { this.data.stats[key] = (this.data.stats[key] || 0) + inc; this.commit(); },
   /** Record an op result; returns {firstClear, newStars, prevStars}. */
-  levelResult(id, { won, stars, time }) {
+  levelResult(id, { won, stars, time, got = null }) {
     const l = this.data.levels[id] || (this.data.levels[id] = { stars: 0, best: 0, plays: 0, wins: 0 });
     const prevStars = l.stars;
     l.plays++;
     if (won) {
       l.wins++;
+      // goals met on different runs add up (older saves keep their star count)
+      if (Array.isArray(got)) {
+        const g = Array.isArray(l.got) ? l.got : [false, false, false];
+        l.got = g.map((x, i) => !!x || !!got[i]);
+        stars = Math.max(stars, l.got.filter(Boolean).length);
+      }
       l.stars = Math.max(l.stars, stars);
       if (!l.best || time < l.best) l.best = Math.round(time * 10) / 10;
     }

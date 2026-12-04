@@ -148,6 +148,7 @@ export class Agent {
     this.rushPhase = ''; this.rushT = 0; this.rushCd = randRange(1.5, 3.5); this.zigT = 0; this.zigSide = 1;
     this.lzPhase = 'idle'; this.lzT = 0; this.lzCd = 0; this.laser = this.arch === 'laser' ? fx.laser(this) : null;
     this._cook = null;
+    this.blindT = 0;              // flashbang: can't see, stops shooting, staggers
 
     this.yaw = o.yaw || 0;
     this.homeYaw = this.yaw;
@@ -377,6 +378,17 @@ export class Agent {
     this._stuckT = 0;
   }
   _stop() { this.hasGoal = false; this._needPath = false; this.path.length = 0; }
+  /** Flashbanged for `sec` seconds: drops what it was doing, then wakes up fully alert. */
+  blind(sec) {
+    if (!this.alive || sec <= 0) return;
+    this.blindT = Math.max(this.blindT, sec);
+    this._cook = null;
+    this.burstLeft = 0;
+    if (this.rushPhase) { this.rushPhase = ''; if (this.kit && this.kit.stripe) this.kit.stripe.emissiveIntensity = 0.6; }
+    if (this.lzPhase === 'sweep' || this.lzPhase === 'lock') { this.lzPhase = 'idle'; this.lzCd = 1; }
+    aiSystem.releaseToken(this);
+    this._stop();
+  }
 
   _steer(dt) {
     if (this.hasGoal && this._needPath && aiSystem._pathBudget > 0) {
@@ -469,6 +481,7 @@ export class Agent {
         e.headPos(_tp);
         if (world.blocked(_eye.x, _eye.y, _eye.z, _tp.x, _tp.y, _tp.z)) continue;
       }
+      if (aiSystem.smokes.length && aiSystem.smokeBlocks(_eye, _tp)) continue;
       const score = d - (e === this.target ? 6 : 0) - (e.isPlayer ? 2 : 0);
       if (score < bestD) { bestD = score; best = e; }
     }
@@ -700,6 +713,23 @@ export class Agent {
           else { this.investigatePos.copy(this._alertPos); this._enter('investigate'); }
         }
       }
+    }
+
+    // flashbanged: stagger in place, no sight, no shooting
+    if (this.blindT > 0) {
+      this.blindT -= dt;
+      this.targetVisible = false;
+      this.aimYaw += Math.sin(this.stateT * 2.3 + this.index) * dt * 1.4;
+      this.aimPitch = approach(this.aimPitch, -0.35, dt * 2);
+      if (this.laser) this._laserIdle(dt);
+      if (this.blindT <= 0) { this.awareness = Math.max(this.awareness, 0.7); this.alert = 1; this.decideT = 0; this.reactT = 0.3; }
+      ch.root.position.copy(this.pos);
+      ch.root.rotation.y = this.aimYaw;
+      ch.setLocomotion(0, 0);
+      ch.setAim(this.aimPitch);
+      ch.setUpper('loco');
+      ch.update(dt, far);
+      return;
     }
 
     // perception (staggered)
@@ -1109,6 +1139,7 @@ export const aiSystem = {
   tokens: new Map(),     // agent -> last time it used its attack token
   locks: [],             // laser snipers currently locked on the player (HUD warning arcs)
   overwatchT: 0,         // > 0: every hostile is marked for the player (Overwatch reward)
+  smokes: [],            // smoke screens {pos, r, t, emitT} - block sight (cheap 2D segment test)
   _listening: false,
   _ctx: { visibility: 1, hunt: false },
 
@@ -1144,12 +1175,44 @@ export const aiSystem = {
     this.tokens.clear();
     this.locks.length = 0;
     this.overwatchT = 0;
+    this.smokes.length = 0;
     this.squads.length = 0;
     this.sinceContact = 0;
     this.time = 0;
     this.active = true;
   },
   /** Attack token for shooting at the player: true if `a` holds or just got one. */
+  /** Smoke screen at pos for `sec` seconds (radius grows to ~4 m). */
+  addSmoke(pos, sec = 11) { this.smokes.push({ pos: pos.clone(), r: 0.5, t: sec, emitT: 0 }); },
+  /** Does a sight line from a to b pass through a smoke screen? */
+  smokeBlocks(a, b) {
+    const dx = b.x - a.x, dz = b.z - a.z, L2 = dx * dx + dz * dz || 1e-6;
+    for (const m of this.smokes) {
+      const k = clamp(((m.pos.x - a.x) * dx + (m.pos.z - a.z) * dz) / L2, 0, 1);
+      const px = a.x + dx * k - m.pos.x, pz = a.z + dz * k - m.pos.z;
+      if (px * px + pz * pz < m.r * m.r) return true;
+    }
+    return false;
+  },
+  /**
+   * Flashbang at pos: soldiers with a clear line blind for up to ~3.2 s - less when far or looking away.
+   * Returns how many hostiles of the thrower were blinded.
+   */
+  flashbang(pos, source = null) {
+    let n = 0;
+    for (const a of this.agents) {
+      if (!a.alive) continue;
+      const d = hdist(a.pos, pos);
+      if (d > 15) continue;
+      a.eyePos(_eye);
+      if (world.blocked(pos.x, pos.y + 0.3, pos.z, _eye.x, _eye.y, _eye.z)) continue;
+      const ang = Math.abs(angleWrap(Math.atan2(pos.x - a.pos.x, pos.z - a.pos.z) - a.aimYaw));
+      const f = (1 - d / 15) * 1.4 * (ang < 1.2 ? 1 : 0.55);
+      a.blind(3.2 * clamp(f, 0.3, 1));
+      if (source && source.team !== a.team) n++;
+    }
+    return n;
+  },
   takeToken(a) {
     if (this.tokens.has(a) || this.tokens.size < this.attackCap) { this.tokens.set(a, this.time); return true; }
     return false;
@@ -1195,6 +1258,16 @@ export const aiSystem = {
       const busy = a.lzPhase === 'sweep' || a.lzPhase === 'lock' || a.burstLeft > 0;
       if (!a.alive || a.target !== p || !a.targetVisible || (!busy && this.time - t > 0.35)) this.tokens.delete(a);
       else if (busy) this.tokens.set(a, this.time);
+    }
+    // smoke screens: grow, keep emitting soft puffs, then thin out
+    for (let i = this.smokes.length - 1; i >= 0; i--) {
+      const m = this.smokes[i];
+      m.t -= dt;
+      m.r = Math.min(4.2, m.r + dt * 2.6);
+      if (m.t < 1.5) m.r = Math.max(0, m.r - dt * 3);
+      m.emitT -= dt;
+      if (m.emitT <= 0 && m.t > 1.5) { m.emitT = 0.7; fx.smokePuff(m.pos, Math.min(1, m.r / 3)); }
+      if (m.t <= 0) this.smokes.splice(i, 1);
     }
     this.locks.length = 0;
     for (const a of this.agents) if (a.alive && a.lzPhase === 'lock' && a.target === p && a.targetVisible) this.locks.push(a);

@@ -594,6 +594,29 @@ export const fx = {
     l.color.setHex(0xff9a40);
   },
 
+  /** One soft puff of a smoke screen (the grenade re-emits every ~0.7 s; ~8 alive, ~4 on low quality). */
+  smokePuff(pos, k = 1) {
+    if (!S.ready) return;
+    if (engine.preset && engine.preset.particles < 0.6 && Math.random() < 0.5) return;
+    const g = rand(0.5, 0.6);
+    S.smoke.spawn(pos.x + rand(-1.2, 1.2) * k, rand(0.6, 1.6), pos.z + rand(-1.2, 1.2) * k, rand(-0.25, 0.25), rand(0.05, 0.25), rand(-0.25, 0.25),
+      rand(3.6, 4.8) * k, rand(5, 6), g, g, g * 1.02, 0.92);
+  },
+  /** Flashbang pop: one bright white light burst and a few white sparks (no fireball, no scorch). */
+  flashPop(pos) {
+    if (!S.ready) return;
+    const n = budget(14);
+    for (let i = 0; i < n; i++) {
+      _v.set(rand(-1, 1), rand(0.2, 1.2), rand(-1, 1)).normalize().multiplyScalar(rand(4, 10));
+      S.sparks.spawn(pos.x, pos.y + 0.2, pos.z, _v.x, _v.y, _v.z, rand(0.05, 0.1), rand(0.2, 0.5), 3, 3, 3, 1);
+    }
+    const l = S.lights[0];
+    l.position.set(pos.x, pos.y + 0.8, pos.z);
+    l.userData.peak = 90; l.userData.life = l.userData.dur = 0.25;
+    l.distance = 26;
+    l.color.setHex(0xf2f6ff);
+  },
+
   /** Small dust puff (footstep on sand, landing grenade). */
   dust(pos, n = 2, color = [0.6, 0.55, 0.47]) {
     if (!S.ready) return;
